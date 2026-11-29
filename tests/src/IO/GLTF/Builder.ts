@@ -416,46 +416,86 @@ export function test ()
 				expect ( warnings ).to.deep.equal ( [ "Skipped glTF primitives with unknown modes: 2 with mode 9, 1 with mode 7" ] );
 			} );
 
-			it ( "Should turn triangle strips and fans into lists, with or without indices", async function ()
+			it ( "Should turn triangle fans into lists, with or without indices", async function ()
 			{
-				// A square, as a strip and as a fan.
+				// A square, as a fan.
 				const SQUARE = [ 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0 ];
-				for ( const [ mode, order, expected ] of [
-					[ GLTF_TRIANGLE_STRIP, [ 0, 1, 3, 2 ], [ 0, 1, 3,   1, 2, 3 ] ],
-					[ GLTF_TRIANGLE_FAN, [ 0, 1, 2, 3 ], [ 1, 2, 0,   2, 3, 0 ] ],
-				] as const )
-				{
-					// With indices.
-					const indexed = new GltfMaker();
-					const POSITION = indexed.addPoints ( SQUARE );
-					const indices = indexed.addAccessor ( [ ...order ], GLTF_UNSIGNED_SHORT, "SCALAR" );
-					indexed.addMeshNode ( [ { attributes: { POSITION }, indices, mode } ] );
-					const geom = await readOne ( indexed.glb() );
-					expect ( geom.primitives![0].topology ).to.equal ( "triangle-list" );
-					expect ( ( geom.primitives![0] as Indexed ).indexType ).to.equal ( "uint16" );
-					expect ( getIndices ( geom ), `mode ${mode}` ).to.deep.equal ( expected );
+				const mode = GLTF_TRIANGLE_FAN;
+				const order = [ 0, 1, 2, 3 ];
+				const expected = [ 1, 2, 0,   2, 3, 0 ];
 
-					// Without indices, the points are in the order of the indices.
-					const plain = new GltfMaker();
-					const points = order.flatMap ( ( i ) => SQUARE.slice ( ( i * 3 ), ( ( i * 3 ) + 3 ) ) );
-					plain.addMeshNode ( [ { attributes: { POSITION: plain.addPoints ( points ) }, mode } ] );
-					const flat = await readOne ( plain.glb() );
-					expect ( flat.primitives![0].topology ).to.equal ( "triangle-list" );
-					const corners = getIndices ( flat ).map ( ( i ) => order[i] );
-					expect ( corners, `mode ${mode}` ).to.deep.equal ( expected );
-				}
+				// With indices.
+				const indexed = new GltfMaker();
+				const POSITION = indexed.addPoints ( SQUARE );
+				const indices = indexed.addAccessor ( [ ...order ], GLTF_UNSIGNED_SHORT, "SCALAR" );
+				indexed.addMeshNode ( [ { attributes: { POSITION }, indices, mode } ] );
+				const geom = await readOne ( indexed.glb() );
+				expect ( geom.primitives![0].topology ).to.equal ( "triangle-list" );
+				expect ( ( geom.primitives![0] as Indexed ).indexType ).to.equal ( "uint16" );
+				expect ( getIndices ( geom ) ).to.deep.equal ( expected );
+
+				// Without indices.
+				const plain = new GltfMaker();
+				plain.addMeshNode ( [ { attributes: { POSITION: plain.addPoints ( SQUARE ) }, mode } ] );
+				const flat = await readOne ( plain.glb() );
+				expect ( flat.primitives![0].topology ).to.equal ( "triangle-list" );
+				expect ( getIndices ( flat ) ).to.deep.equal ( expected );
 			} );
 
-			it ( "Should turn the triangles of a strip or fan around for a mirror", async function ()
+			it ( "Should keep triangle strips, with or without indices", async function ()
+			{
+				// A square, as a strip.
+				const SQUARE = [ 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0 ];
+				const mode = GLTF_TRIANGLE_STRIP;
+
+				// With indices, which are shared with other primitives that use
+				// the same accessor.
+				const indexed = new GltfMaker();
+				const POSITION = indexed.addPoints ( SQUARE );
+				const indices = indexed.addAccessor ( [ 0, 1, 3, 2 ], GLTF_UNSIGNED_SHORT, "SCALAR" );
+				indexed.addMeshNode ( [
+					{ attributes: { POSITION }, indices, mode },
+					{ attributes: { POSITION }, indices, mode },
+				] );
+				const [ a, b ] = getGeometries ( await read ( indexed.glb() ) );
+				expect ( a.primitives![0].topology ).to.equal ( "triangle-strip" );
+				expect ( a.primitives![0].stripIndexFormat ).to.equal ( "uint16" );
+				expect ( getIndices ( a ) ).to.deep.equal ( [ 0, 1, 3, 2 ] );
+				expect ( ( a.primitives![0] as Indexed ).indices ).to.equal ( ( b.primitives![0] as Indexed ).indices );
+
+				// Without indices, the strip uses all the points in order.
+				const plain = new GltfMaker();
+				plain.addMeshNode ( [ { attributes: { POSITION: plain.addPoints ( SQUARE ) }, mode } ] );
+				const prims = ( await readOne ( plain.glb() ) ).primitives![0];
+				expect ( prims ).to.be.instanceOf ( Arrays );
+				expect ( prims.topology ).to.equal ( "triangle-strip" );
+				expect ( ( prims as Arrays ).first ).to.equal ( 0 );
+				expect ( ( prims as Arrays ).count ).to.equal ( 4 );
+			} );
+
+			it ( "Should turn a mirrored strip into a list, with its triangles turned around", async function ()
 			{
 				const maker = new GltfMaker();
 				const POSITION = maker.addPoints ( [ 0, 0, 0,   1, 0, 0,   0, 1, 0,   1, 1, 0 ] );
 				maker.addMeshNode ( [ { attributes: { POSITION }, mode: GLTF_TRIANGLE_STRIP } ] );
 				maker.json.nodes![0].scale = [ -1, 1, 1 ];
-				expect ( getIndices ( await readOne ( maker.glb() ) ) ).to.deep.equal ( [ 0, 2, 1,   1, 2, 3 ] );
+				const geom = await readOne ( maker.glb() );
+				expect ( geom.primitives![0].topology ).to.equal ( "triangle-list" );
+				expect ( getIndices ( geom ) ).to.deep.equal ( [ 0, 2, 1,   1, 2, 3 ] );
 			} );
 
-			it ( "Should share the triangles of a strip whose indices are used more than once", async function ()
+			it ( "Should keep a strip for the nodes that don't mirror it, when another node does", async function ()
+			{
+				const maker = new GltfMaker();
+				const POSITION = maker.addPoints ( [ 0, 0, 0,   1, 0, 0,   0, 1, 0,   1, 1, 0 ] );
+				maker.addMeshNode ( [ { attributes: { POSITION }, mode: GLTF_TRIANGLE_STRIP } ] );
+				maker.json.nodes!.push ( { mesh: 0, scale: [ -1, 1, 1 ] } );
+				maker.json.scenes![0].nodes!.push ( 1 );
+				const topologies = getGeometries ( await read ( maker.glb() ) ).map ( ( geom ) => geom.primitives![0].topology );
+				expect ( topologies ).to.deep.equal ( [ "triangle-strip", "triangle-list" ] );
+			} );
+
+			it ( "Should share the indices of strips and lists, and the triangles of fans, that use the same accessor", async function ()
 			{
 				const maker = new GltfMaker();
 				const POSITION = maker.addPoints ( [ 0, 0, 0,   1, 0, 0,   0, 1, 0,   1, 1, 0 ] );
@@ -466,13 +506,15 @@ export function test ()
 					{ attributes: { POSITION }, indices, material: a, mode: GLTF_TRIANGLE_STRIP },
 					{ attributes: { POSITION }, indices, material: b, mode: GLTF_TRIANGLE_STRIP },
 					{ attributes: { POSITION }, indices, material: b, mode: GLTF_TRIANGLE_FAN },
+					{ attributes: { POSITION }, indices, material: a, mode: GLTF_TRIANGLE_FAN },
 					{ attributes: { POSITION }, indices, material: b },
 				] );
-				const [ first, second, fan, list ] = getGeometries ( await read ( maker.glb() ) ).map (
+				const [ first, second, fan, otherFan, list ] = getGeometries ( await read ( maker.glb() ) ).map (
 					( geom ) => ( geom.primitives![0] as Indexed ).indices );
 				expect ( first ).to.equal ( second );
+				expect ( list ).to.equal ( first );
+				expect ( fan ).to.equal ( otherFan );
 				expect ( fan ).not.to.equal ( first );
-				expect ( list ).not.to.equal ( first );
 				expect ( Array.from ( list!.values! ) ).to.deep.equal ( [ 0, 1, 2, 3 ] );
 			} );
 
@@ -483,6 +525,12 @@ export function test ()
 				const indices = maker.addAccessor ( [ 0, 1, 2, 3 ], GLTF_UNSIGNED_SHORT, "SCALAR" );
 				maker.addMeshNode ( [ { attributes: { POSITION }, indices, mode: GLTF_TRIANGLE_FAN } ] );
 				expect ( await getMessage ( maker.glb() ) ).to.include ( "has vertex index 3, but there are 3 vertices" );
+
+				const strip = new GltfMaker();
+				const points = strip.addPoints ( TRIANGLE_POINTS );
+				const stripIndices = strip.addAccessor ( [ 0, 1, 2, 3 ], GLTF_UNSIGNED_SHORT, "SCALAR" );
+				strip.addMeshNode ( [ { attributes: { POSITION: points }, indices: stripIndices, mode: GLTF_TRIANGLE_STRIP } ] );
+				expect ( await getMessage ( strip.glb() ) ).to.include ( "has vertex index 3, but there are 3 vertices" );
 			} );
 
 			it ( "Should say when there is nothing to draw", async function ()

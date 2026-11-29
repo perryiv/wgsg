@@ -17,10 +17,12 @@
 //	by more than one node is shared, unless the nodes scale it differently.
 //	Accessors used by more than one primitive share their arrays.
 //
-//	Triangle lists, line lists, and points are read as they are. Triangle
-//	strips and fans are turned into triangle lists (see
-//	Algorithms/Triangles.ts), and line strips and loops into line lists (see
-//	Algorithms/Lines.ts), so that everything else only has to handle lists.
+//	Triangle lists, triangle strips, line lists, and points are read as they
+//	are. WebGPU has no triangle fans or line loops, so fans are turned into
+//	triangle lists (see Algorithms/Triangles.ts), and line strips and loops
+//	into line lists (see Algorithms/Lines.ts). A mirrored triangle strip is
+//	turned into a list too, because a list's triangles can each be turned
+//	around to keep their fronts on the same side, and a strip's can't.
 //	Primitives with an unknown mode are skipped with a warning.
 //
 //	Points and lines are drawn without lighting, with SolidColor, in the sum
@@ -592,14 +594,22 @@ export class Builder
 			return geom;
 		}
 
-		// Make the list of triangles. Without indices, every three vertices
-		// are a triangle. Strips and fans are turned into lists. A mirror
-		// turns the triangles around, so they are turned back to keep the
-		// front on the same side.
+		// Make the triangles. Without indices, every three vertices are a
+		// triangle, or a strip uses them all in order. A strip stays a strip,
+		// and a fan is turned into a list. A mirror turns the triangles
+		// around, so they are turned back to keep the front on the same side,
+		// which needs a list.
 		const topology = "triangle-list";
 		const flip = ( ( null !== leftover ) && ( determinant33 ( leftover ) < 0 ) );
 		let primitives: ( Arrays | Indexed );
-		if ( GLTF_TRIANGLES !== mode )
+		if ( ( GLTF_TRIANGLE_STRIP === mode ) && ( !flip ) )
+		{
+			const strip = "triangle-strip";
+			primitives = ( ( undefined === primitive.indices ) ?
+				new Arrays ( { topology: strip, first: 0, count: numVertices } ) :
+				new Indexed ( { topology: strip, indices: this.getIndices ( primitive.indices, numVertices ) } ) );
+		}
+		else if ( GLTF_TRIANGLES !== mode )
 		{
 			primitives = new Indexed ( { topology, indices: this.getTriangles ( primitive.indices, mode, numVertices, flip ) } );
 		}
