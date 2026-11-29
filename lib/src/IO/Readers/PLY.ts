@@ -63,8 +63,10 @@ export class PLY extends BaseClass
 
 	/**
 	 * Set the most vertices in one geometry, for the files read after this.
-	 * Up to PLY_MAX_VERTICES_FOR_16_BIT_INDICES (65536) uses 16-bit indices, which take half the memory. More than
-	 * that uses 32-bit indices, but makes fewer geometries to draw.
+	 * Up to PLY_MAX_VERTICES_FOR_16_BIT_INDICES (65536) means every geometry
+	 * has 16-bit indices, which take half the memory. More than that makes
+	 * fewer geometries to draw, and the ones that use more than 65536
+	 * vertices have 32-bit indices.
 	 * @param {number} maxVertices The most vertices, an integer of at least 3.
 	 */
 	public static set maxVerticesPerGeometry ( maxVertices: number )

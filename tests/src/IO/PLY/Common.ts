@@ -148,6 +148,32 @@ const getError = ( fun: () => void ) : string =>
 	throw new Error ( "The function did not throw" );
 };
 
+/**
+ * Add triangles that use vertices 0 to count - 1, in a strip.
+ * @param {MeshBuilder} builder The builder.
+ * @param {number} count How many vertices to use, at least 3.
+ */
+const addTrianglesThrough = ( builder: MeshBuilder, count: number ) : void =>
+{
+	for ( let i = 2; i < count; ++i )
+	{
+		builder.addTriangle ( i - 2, i - 1, i );
+	}
+};
+
+/**
+ * Add lines that use vertices 0 to count - 1, one after the other.
+ * @param {MeshBuilder} builder The builder.
+ * @param {number} count How many vertices to use, at least 2.
+ */
+const addLinesThrough = ( builder: MeshBuilder, count: number ) : void =>
+{
+	for ( let i = 1; i < count; ++i )
+	{
+		builder.addEdge ( i - 1, i );
+	}
+};
+
 // Six points that make a strip of four triangles:
 //
 //	3---4---5
@@ -417,13 +443,45 @@ export function test ()
 				expect ( geom.points!.values!.length ).to.equal ( 9 );
 			} );
 
-			it ( "Should use 32-bit indices when a geometry can have more vertices", function ()
+			it ( "Should use 16-bit indices when the vertices used fit, even when a geometry has room for more", function ()
 			{
 				const numVertices = PLY_MAX_VERTICES_FOR_16_BIT_INDICES + 10;
 				const builder = new MeshBuilder ( { numVertices, hasNormals: false, maxVertices: numVertices } );
 				builder.addTriangle ( 0, 1, numVertices - 1 );
-				const geom = getGeometries ( builder.finish() )[0];
-				expect ( ( geom.primitives![0] as Indexed ).indices!.values ).to.be.instanceOf ( Uint32Array );
+				builder.addEdge ( 2, numVertices - 1 );
+				for ( const geom of getGeometries ( builder.finish() ) )
+				{
+					expect ( ( geom.primitives![0] as Indexed ).indices!.values ).to.be.instanceOf ( Uint16Array );
+				}
+
+				// The same with face colors, which give a geometry room for copies.
+				const colored = new MeshBuilder ( { numVertices: 20000, hasNormals: false, faceColorTypes: [ "uint8", "uint8", "uint8" ] } );
+				colored.addFace ( [ 0, 1, 2 ], 3, [ 255, 0, 0 ] );
+				const [ geom ] = getGeometries ( colored.finish() );
+				expect ( ( geom.primitives![0] as Indexed ).indices!.values ).to.be.instanceOf ( Uint16Array );
+			} );
+
+			it ( "Should use 32-bit indices only when a geometry uses more than 65536 vertices", function ()
+			{
+				const numVertices = PLY_MAX_VERTICES_FOR_16_BIT_INDICES + 1;
+				for ( const used of [ PLY_MAX_VERTICES_FOR_16_BIT_INDICES, numVertices ] )
+				{
+					const triangles = new MeshBuilder ( { numVertices, hasNormals: false, maxVertices: numVertices } );
+					addTrianglesThrough ( triangles, used );
+					const lines = new MeshBuilder ( { numVertices, hasNormals: false, maxVertices: numVertices } );
+					addLinesThrough ( lines, used );
+					for ( const builder of [ triangles, lines ] )
+					{
+						const geometries = getGeometries ( builder.finish() );
+						expect ( geometries.length ).to.equal ( 1 );
+						const indices = ( geometries[0].primitives![0] as Indexed ).indices!.values!;
+						expect ( geometries[0].points!.values!.length ).to.equal ( used * 3 );
+						expect ( indices ).to.be.instanceOf ( ( used > PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) ? Uint32Array : Uint16Array );
+
+						// The last index is the last vertex, which 16 bits can hold.
+						expect ( indices[indices.length - 1] ).to.equal ( used - 1 );
+					}
+				}
 			} );
 
 			it ( "Should use flat shading without normals, and smooth shading with them", function ()
@@ -981,7 +1039,7 @@ export function test ()
 				MeshBuilder.maxVerticesPerGeometry = saved;
 			} );
 
-			it ( "Should default to 32-bit indices, with room for many vertices", function ()
+			it ( "Should default to room for many vertices", function ()
 			{
 				expect ( PLY_MAX_VERTICES_FOR_16_BIT_INDICES ).to.equal ( 65536 );
 				expect ( PLY_DEFAULT_MAX_VERTICES_PER_GEOMETRY ).to.equal ( 1048576 );
@@ -1010,18 +1068,25 @@ export function test ()
 				expect ( getGeometries ( builder.finish() ).length ).to.equal ( 1 );
 			} );
 
-			it ( "Should use 32-bit indices when it is more than 65536", function ()
+			it ( "Should make big geometries with 32-bit indices when it is more than 65536, and only 16-bit ones otherwise", function ()
 			{
 				const numVertices = 70000;
+				const getIndices = ( geom: Geometry ) => ( geom.primitives![0] as Indexed ).indices!.values;
+
 				MeshBuilder.maxVerticesPerGeometry = PLY_MAX_VERTICES_FOR_16_BIT_INDICES + 1;
 				const big = new MeshBuilder ( { numVertices, hasNormals: false } );
-				big.addTriangle ( 0, 1, 2 );
-				expect ( ( getGeometries ( big.finish() )[0].primitives![0] as Indexed ).indices!.values ).to.be.instanceOf ( Uint32Array );
+				addTrianglesThrough ( big, numVertices );
+				const bigGeometries = getGeometries ( big.finish() );
+				expect ( bigGeometries.length ).to.equal ( 2 );
+				expect ( getIndices ( bigGeometries[0] ) ).to.be.instanceOf ( Uint32Array );
+				expect ( getIndices ( bigGeometries[1] ) ).to.be.instanceOf ( Uint16Array ); // What's left.
 
 				MeshBuilder.maxVerticesPerGeometry = PLY_MAX_VERTICES_FOR_16_BIT_INDICES;
 				const small = new MeshBuilder ( { numVertices, hasNormals: false } );
-				small.addTriangle ( 0, 1, 2 );
-				expect ( ( getGeometries ( small.finish() )[0].primitives![0] as Indexed ).indices!.values ).to.be.instanceOf ( Uint16Array );
+				addTrianglesThrough ( small, numVertices );
+				const smallGeometries = getGeometries ( small.finish() );
+				expect ( smallGeometries.length ).to.equal ( 2 );
+				smallGeometries.forEach ( ( geom ) => expect ( getIndices ( geom ) ).to.be.instanceOf ( Uint16Array ) );
 			} );
 
 			it ( "Should reject a value that is not an integer of at least 3", function ()

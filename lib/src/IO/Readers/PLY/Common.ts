@@ -16,9 +16,10 @@
 //	splits the faces into triangles, and puts the triangles and the edges
 //	(lines) into geometries of at most MeshBuilder.maxVerticesPerGeometry
 //	vertices, each with its own copy of the vertices it uses. That keeps each
-//	GPU buffer small. With up to PLY_MAX_VERTICES_FOR_16_BIT_INDICES vertices
-//	the indices can be 16 bits, which halves their memory. More vertices per
-//	geometry means fewer geometries to draw.
+//	GPU buffer small. A geometry that uses up to
+//	PLY_MAX_VERTICES_FOR_16_BIT_INDICES vertices has 16-bit indices, which
+//	halves their memory. More vertices per geometry means fewer geometries
+//	to draw.
 //
 //	A file without faces or edges, like a point cloud, is drawn as points:
 //	all of its vertices, in order. The lines and points are drawn without
@@ -667,10 +668,13 @@ class Parts
 		}
 
 		// Copy the used part of the arrays, which we reuse for the next one.
+		// The indices are 16 bits when the vertices this geometry used fit,
+		// even if it had room for more.
 		const points = this.#localPoints.slice ( 0, numVertices * 3 );
 		const normals = this.#localNormals?.slice ( 0, numVertices * 3 );
 		const colors = this.#localColors?.slice ( 0, numVertices * 4 );
-		const indices = this.#localIndices.slice ( 0, numIndices );
+		const used = this.#localIndices.subarray ( 0, numIndices );
+		const indices = ( ( numVertices <= PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) ? new Uint16Array ( used ) : used.slice() );
 
 		const primitives = new Indexed ( { topology: this.#topology, indices } );
 		this.#onGeometry ( new Geometry ( { points, normals, colors, primitives } ) );
@@ -848,9 +852,11 @@ export class MeshBuilder
 
 	/**
 	 * Set the most vertices in one geometry, for the builders made after
-	 * this. Up to PLY_MAX_VERTICES_FOR_16_BIT_INDICES uses 16-bit indices, which take half the memory.
-	 * More than that uses 32-bit indices, but makes fewer geometries, which
-	 * means fewer draw calls.
+	 * this. Up to PLY_MAX_VERTICES_FOR_16_BIT_INDICES means every geometry
+	 * has 16-bit indices, which take half the memory. More than that makes
+	 * fewer geometries, which means fewer draw calls, and the ones that use
+	 * more than PLY_MAX_VERTICES_FOR_16_BIT_INDICES vertices have 32-bit
+	 * indices.
 	 * @param {number} maxVertices The most vertices, an integer of at least 3.
 	 */
 	public static set maxVerticesPerGeometry ( maxVertices: number )
