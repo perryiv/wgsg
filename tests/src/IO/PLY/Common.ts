@@ -307,6 +307,43 @@ export function test ()
 					"PLY property 'red' of element 'vertex' should be a number, not a list" );
 			} );
 
+			it ( "Should find the colors of the faces and edges, with either names, only when all three are there", function ()
+			{
+				const xyz = [ "element vertex 3", "property float x", "property float y", "property float z" ];
+				const header = makeHeader ( [ ...xyz,
+					"element face 1", "property uchar green", "property list uchar int vertex_indices", "property uchar red", "property ushort blue",
+					"element edge 1", "property int vertex1", "property float diffuse_blue", "property int vertex2",
+					"property float diffuse_red", "property double diffuse_green" ] );
+				const layout = getLayout ( header );
+				expect ( layout.color ).to.be.null;
+				expect ( layout.faceColor ).to.deep.equal ( [ 2, 0, 3 ] );
+				expect ( getColorTypes ( layout, "face" ) ).to.deep.equal ( [ "uint8", "uint8", "uint16" ] );
+				expect ( layout.edgeColor ).to.deep.equal ( [ 3, 4, 1 ] );
+				expect ( getColorTypes ( layout, "edge" ) ).to.deep.equal ( [ "float32", "float64", "float32" ] );
+				expect ( getColorTypes ( layout ) ).to.be.null;
+				expect ( getColorTypes ( layout, "vertex" ) ).to.be.null;
+
+				// Not all three, or mixed names, or no faces or edges.
+				const partial = getLayout ( makeHeader ( [ ...xyz,
+					"element face 1", "property list uchar int vertex_indices", "property uchar red", "property uchar green",
+					"element edge 1", "property int vertex1", "property int vertex2", "property uchar red", "property uchar green",
+					"property uchar diffuse_blue" ] ) );
+				const none = getLayout ( makeHeader ( xyz ) );
+				for ( const layout of [ partial, none ] )
+				{
+					expect ( layout.faceColor ).to.be.null;
+					expect ( layout.edgeColor ).to.be.null;
+					expect ( getColorTypes ( layout, "face" ) ).to.be.null;
+					expect ( getColorTypes ( layout, "edge" ) ).to.be.null;
+				}
+
+				// A color that is a list.
+				expect ( getLayoutError ( [ ...xyz, ...FACES, "property list uchar uchar red" ] ) ).to.equal (
+					"PLY property 'red' of element 'face' should be a number, not a list" );
+				expect ( getLayoutError ( [ ...xyz, "element edge 1", "property int vertex1", "property int vertex2",
+					"property list uchar uchar blue" ] ) ).to.equal ( "PLY property 'blue' of element 'edge' should be a number, not a list" );
+			} );
+
 			it ( "Should not use the normals unless all three are there", function ()
 			{
 				const header = makeHeader ( [ "element vertex 3", "property float x", "property float y", "property float z",
@@ -766,6 +803,129 @@ export function test ()
 				builder.setColor ( 0, 1, 2, 3 ); // Does nothing.
 				STRIP_FACES.forEach ( ( face ) => builder.addFace ( face ) );
 				getGeometries ( builder.finish() ).forEach ( ( g ) => expect ( g.colors ).to.be.null );
+			} );
+
+			it ( "Should give each face its color, and share a vertex only between faces of the same color", function ()
+			{
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, faceColorTypes: [ "uint8", "uint8", "uint8" ] } );
+				builder.points.set ( STRIP );
+				expect ( builder.colors ).to.be.null; // The vertices have none.
+				builder.addFace ( [ 0, 1, 3 ], 3, [ 255, 0, 0 ] );
+				builder.addFace ( [ 1, 4, 3 ], 3, [ 255, 0, 0 ] );
+				builder.addFace ( [ 1, 2, 4 ], 3, [ 0, 0, 255 ] );
+				builder.addFace ( [ 2, 5, 4 ], 3, [ 0, 0, 255 ] );
+				const geometries = getGeometries ( builder.finish() );
+				expect ( geometries.length ).to.equal ( 1 );
+				const [ geom ] = geometries;
+
+				// Vertices 1 and 4 are used by both colors, so they have two copies.
+				const { points, indices } = getArrays ( geom );
+				expect ( points ).to.deep.equal ( [ 0, 1, 3, 4, 1, 2, 4, 5 ].flatMap ( ( i ) => STRIP.slice ( i * 3, i * 3 + 3 ) ) );
+				expect ( indices ).to.deep.equal ( [ 0, 1, 2,  1, 3, 2,  4, 5, 6,  5, 7, 6 ] );
+				const red = [ 1, 0, 0, 1 ];
+				const blue = [ 0, 0, 1, 1 ];
+				expectClose ( geom.colors?.values, [ red, red, red, red, blue, blue, blue, blue ].flat() );
+				expect ( getStateColor ( geom ) ).to.deep.equal ( [ 1, 1, 1, 1 ] );
+			} );
+
+			it ( "Should use the face colors instead of the vertex colors, and white for a face without one", function ()
+			{
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false,
+					colorTypes: [ "uint8", "uint8", "uint8" ], faceColorTypes: [ "float32", "float32", "float32" ] } );
+				builder.points.set ( STRIP );
+				for ( let i = 0; i < 6; ++i )
+				{
+					builder.setColor ( i, 10 * i, 20 * i, 30 * i );
+				}
+				builder.addFace ( [ 0, 1, 3 ], 3, [ 0.5, 0, 1 ] );
+				builder.addFace ( [ 1, 4, 3 ] );
+				builder.addTriangle ( 1, 2, 4, [ 0, 1, 0 ] );
+
+				// The edges have no colors of their own, so they use the vertices'.
+				builder.addEdge ( 5, 0 );
+
+				const [ triangles, lines ] = getGeometries ( builder.finish() );
+				const purple = [ Color.sRGBToLinear ( 0.5 ), 0, 1, 1 ];
+				const white = [ 1, 1, 1, 1 ];
+				const green = [ 0, 1, 0, 1 ];
+				expect ( getArrays ( triangles ).indices ).to.deep.equal ( [ 0, 1, 2,  3, 4, 5,  6, 7, 8 ] );
+				expectClose ( triangles.colors?.values, [ purple, purple, purple, white, white, white, green, green, green ].flat() );
+				expectClose ( lines.colors?.values, [ 5, 0 ].flatMap ( getStripColor ) );
+			} );
+
+			it ( "Should count the copies a face's color needs when deciding to start a new geometry", function ()
+			{
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, faceColorTypes: [ "uint8", "uint8", "uint8" ], maxVertices: 4 } );
+				builder.points.set ( STRIP );
+				builder.addFace ( [ 0, 1, 3 ], 3, [ 255, 0, 0 ] );
+
+				// This one needs a copy of vertices 1 and 3, and vertex 4, which
+				// is too many for the first geometry.
+				builder.addFace ( [ 1, 4, 3 ], 3, [ 0, 0, 255 ] );
+
+				// This one fits in the second geometry, with only vertex 5 new.
+				builder.addFace ( [ 4, 5, 3 ], 3, [ 0, 0, 255 ] );
+
+				const geometries = getGeometries ( builder.finish() );
+				expect ( geometries.length ).to.equal ( 2 );
+				const [ a, b ] = geometries.map ( getArrays );
+				expect ( a.points ).to.deep.equal ( [ 0, 1, 3 ].flatMap ( ( i ) => STRIP.slice ( i * 3, i * 3 + 3 ) ) );
+				expect ( b.points ).to.deep.equal ( [ 1, 4, 3, 5 ].flatMap ( ( i ) => STRIP.slice ( i * 3, i * 3 + 3 ) ) );
+				expect ( b.indices ).to.deep.equal ( [ 0, 1, 2,  1, 3, 2 ] );
+				expectClose ( geometries[0].colors?.values, [ 1, 0, 0, 1,  1, 0, 0, 1,  1, 0, 0, 1 ] );
+				expectClose ( geometries[1].colors?.values, [ 0, 0, 1, 1,  0, 0, 1, 1,  0, 0, 1, 1,  0, 0, 1, 1 ] );
+			} );
+
+			it ( "Should give each edge its color, and copy a vertex used with two colors", function ()
+			{
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, edgeColorTypes: [ "float32", "float32", "float32" ] } );
+				builder.points.set ( STRIP );
+				builder.addEdge ( 0, 1, [ 1, 0, 0 ] );
+				builder.addEdge ( 1, 2, [ 0, 1, 0 ] );
+				builder.addEdge ( 2, 5, [ 0, 1, 0 ] );
+				builder.addEdge ( 5, 0 );
+				const [ lines ] = getGeometries ( builder.finish() );
+				const prims = lines.primitives![0] as Indexed;
+				expect ( prims.topology ).to.equal ( "line-list" );
+				expect ( Array.from ( prims.indices!.values! ) ).to.deep.equal ( [ 0, 1,  2, 3,  3, 4,  5, 6 ] );
+				expect ( Array.from ( lines.points!.values! ) ).to.deep.equal ( [ 0, 1, 1, 2, 5, 5, 0 ].flatMap ( ( i ) => STRIP.slice ( i * 3, i * 3 + 3 ) ) );
+				const red = [ 1, 0, 0, 1 ];
+				const green = [ 0, 1, 0, 1 ];
+				const white = [ 1, 1, 1, 1 ];
+				expectClose ( lines.colors?.values, [ red, red, green, green, green, white, white ].flat() );
+				expect ( getStateColor ( lines ) ).to.deep.equal ( white );
+			} );
+
+			it ( "Should make white only what has colors", function ()
+			{
+				const white = [ 1, 1, 1, 1 ];
+				const uchar: [ "uint8", "uint8", "uint8" ] = [ "uint8", "uint8", "uint8" ];
+
+				// With face colors, the triangles are white, but not the lines.
+				const faces = new MeshBuilder ( { numVertices: 6, hasNormals: false, faceColorTypes: uchar } );
+				faces.points.set ( STRIP );
+				faces.addFace ( [ 0, 1, 3 ], 3, [ 1, 2, 3 ] );
+				faces.addEdge ( 0, 1 );
+				const [ triangles, lines ] = getGeometries ( faces.finish() );
+				expect ( getStateColor ( triangles ) ).to.deep.equal ( white );
+				expect ( getStateColor ( lines ) ).to.not.deep.equal ( white );
+				expect ( triangles.colors ).to.not.be.null;
+				expect ( lines.colors ).to.be.null;
+
+				// With edge colors, the lines are white, but not the triangles,
+				// nor the points when there are no faces or edges.
+				const edges = new MeshBuilder ( { numVertices: 6, hasNormals: false, edgeColorTypes: uchar } );
+				edges.points.set ( STRIP );
+				edges.addFace ( [ 0, 1, 3 ] );
+				edges.addEdge ( 0, 1, [ 1, 2, 3 ] );
+				const [ t, l ] = getGeometries ( edges.finish() );
+				expect ( getStateColor ( t ) ).to.not.deep.equal ( white );
+				expect ( getStateColor ( l ) ).to.deep.equal ( white );
+				const points = new MeshBuilder ( { numVertices: 6, hasNormals: false, edgeColorTypes: uchar } );
+				points.points.set ( STRIP );
+				const [ p ] = getGeometries ( points.finish() );
+				expect ( p.primitives![0].topology ).to.equal ( "point-list" );
+				expect ( getStateColor ( p ) ).to.not.deep.equal ( white );
 			} );
 
 			it ( "Should have the bounds of all the points used", function ()
