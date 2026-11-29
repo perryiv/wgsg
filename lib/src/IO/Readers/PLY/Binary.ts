@@ -21,7 +21,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Cancelled } from "../../Cancelled";
-import { getLayout, MeshBuilder } from "./Common";
+import { getColorTypes, getLayout, MeshBuilder } from "./Common";
 import { getErrorMessage, readBytes, yieldToEventLoop } from "../../Functions";
 import {
 	getNumberSize,
@@ -109,8 +109,9 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 
 	// Find the values we need, and make the builder for them.
 	const layout = getLayout ( header );
-	const { vertex, face, edge, normal, edgeVertices } = layout;
-	const builder = new MeshBuilder ( { numVertices: vertex.count, hasNormals: ( null !== normal ) } );
+	const { vertex, face, edge, normal, color, edgeVertices } = layout;
+	const builder = new MeshBuilder ( { numVertices: vertex.count, hasNormals: ( null !== normal ),
+		colorTypes: getColorTypes ( layout ) } );
 	const { points, normals } = builder;
 
 	// Where we are in the data.
@@ -121,8 +122,9 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 	// Reused for each face.
 	const faceIndices: number[] = [];
 
-	// Reused for vertex records with lists.
-	const values = new Float64Array ( 6 );
+	// The values kept from each record: the point, then the normal and the
+	// color if there are any.
+	const values = new Float64Array ( 9 );
 
 	/**
 	 * Make the reader for records of the element that walks through its
@@ -207,8 +209,9 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 	 */
 	const makeVertexReader = () : IRecordReader =>
 	{
-		const keep = [ layout.x, layout.y, layout.z, ...( normal ?? [] ) ];
+		const keep = [ layout.x, layout.y, layout.z, ...( normal ?? [] ), ...( color ?? [] ) ];
 		const names = keep.map ( ( i ) => vertex.properties[i].name );
+		const c = ( normal ? 6 : 3 ); // Where the color is in the values.
 		const store = () =>
 		{
 			const i = recordIndex * 3;
@@ -220,6 +223,13 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 				normals[i    ] = checkFinite ( values[3], names[3] );
 				normals[i + 1] = checkFinite ( values[4], names[4] );
 				normals[i + 2] = checkFinite ( values[5], names[5] );
+			}
+			if ( color )
+			{
+				builder.setColor ( recordIndex,
+					checkFinite ( values[c], names[c] ),
+					checkFinite ( values[c + 1], names[c + 1] ),
+					checkFinite ( values[c + 2], names[c + 2] ) );
 			}
 		};
 

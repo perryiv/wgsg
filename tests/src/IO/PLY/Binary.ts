@@ -13,6 +13,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { expect } from "chai";
+import { Color } from "../../../../lib/src/Math/Color";
 import { Cancelled, getReader } from "../../../../lib/src/IO";
 import { PLY } from "../../../../lib/src/IO/Readers/PLY";
 import { readBinary } from "../../../../lib/src/IO/Readers/PLY/Binary";
@@ -315,6 +316,36 @@ export function test ()
 			expect ( geom.state?.shader ).to.be.instanceOf ( PhongShading );
 		} );
 
+		it ( "Should read the vertex colors after the normals, in records of any size", async function ()
+		{
+			const xyz = [ "property float x", "property float y", "property float z" ];
+			const header = ( extra: string[] ) => [ "element vertex 2", ...extra, "property uchar blue", ...xyz,
+				"property float nx", "property float ny", "property float nz", "property ushort green", "property uchar red" ];
+			const vertex = ( extra: IValue[], [ x, y, z ]: number[], [ r, g, b ]: number[] ) : IValue[] => [
+				...extra, [ "uchar", b ], ...floats ( [ x, y, z, 0, 0, 1 ] ), [ "ushort", g ], [ "uchar", r ] ];
+			const files = [
+				// Each record is the same size.
+				[ header ( [] ), [ ...vertex ( [], [ 1, 2, 3 ], [ 255, 0, 51 ] ), ...vertex ( [], [ 4, 5, 6 ], [ 0, 65535, 255 ] ) ] ],
+				// A list makes the reader walk through each record.
+				[ header ( [ "property list uchar uchar extra" ] ), [
+					...vertex ( [ [ "uchar", 1 ], [ "uchar", 9 ] ], [ 1, 2, 3 ], [ 255, 0, 51 ] ),
+					...vertex ( [ [ "uchar", 0 ] ], [ 4, 5, 6 ], [ 0, 65535, 255 ] ) ] ],
+			] as const;
+			const expected = [ ...Color.sRGBToLinear ( [ 1, 0, 0.2, 1 ] ), ...Color.sRGBToLinear ( [ 0, 1, 1, 1 ] ) ];
+			for ( const [ lines, values ] of files )
+			{
+				for ( const little of [ true, false ] )
+				{
+					const geom = getGeometries ( await read ( makeFile ( [ ...lines ], [ ...values ], little ) ) )[0];
+					expect ( Array.from ( geom.points!.values! ) ).to.deep.equal ( [ 1, 2, 3, 4, 5, 6 ] );
+					expect ( geom.normals ).to.be.null; // Points are drawn without lighting.
+					const actual = Array.from ( geom.colors!.values! );
+					expect ( actual.length ).to.equal ( 8 );
+					expected.forEach ( ( value, i ) => expect ( actual[i] ).to.be.closeTo ( value, 1e-6 ) );
+				}
+			}
+		} );
+
 		it ( "Should read every type, lists anywhere, polygons, and skip other elements", async function ()
 		{
 			for ( const little of [ true, false ] )
@@ -525,6 +556,11 @@ export function test ()
 				const lines = [ "element vertex 1", "property list uchar float extra", ...LUCY_LINES ( 1, 0 ).slice ( 1 ) ];
 				const file = makeFile ( lines, [ [ "uchar", 0 ], ...floats ( [ 0, 0, NaN ] ) ] );
 				expect ( await getMessage ( file ) ).to.include ( "Invalid value 'NaN' for property 'z', in vertex 0" );
+
+				// A color.
+				const colors = [ ...LUCY_LINES ( 1, 0 ).slice ( 0, 4 ), "property float red", "property float green", "property float blue" ];
+				expect ( await getMessage ( makeFile ( colors, floats ( [ 0, 0, 0, 1, NaN, 1 ] ) ) ) ).to.include (
+					"Invalid value 'NaN' for property 'green', in vertex 0" );
 			} );
 
 			it ( "Should reject a negative list count", async function ()

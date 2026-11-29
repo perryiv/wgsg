@@ -18,8 +18,10 @@ import { DEVELOPER_BUILD } from "../../../../lib/src/Tools/Environment";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
 import { PhongShading } from "../../../../lib/src/Shaders/PhongShading";
 import { SolidColor } from "../../../../lib/src/Shaders/SolidColor";
+import { Color } from "../../../../lib/src/Math/Color";
 import { Arrays, ColorAttribute, Geometry, Group, Indexed } from "../../../../lib/src/Scene";
 import {
+	getColorTypes,
 	getLayout,
 	MeshBuilder,
 	PLY_DEFAULT_MAX_VERTICES_PER_GEOMETRY,
@@ -158,6 +160,58 @@ const STRIP = [
 ];
 const STRIP_FACES = [ [ 0, 1, 3 ], [ 1, 4, 3 ], [ 1, 2, 4 ], [ 2, 5, 4 ] ];
 
+/**
+ * Make a builder for the strip with 8-bit vertex colors, and no color of its
+ * own. Vertex i is ( 10 * i, 20 * i, 30 * i ).
+ * @param {number} [maxVertices] The most vertices in one geometry.
+ * @returns {MeshBuilder} The builder.
+ */
+const makeColorBuilder = ( maxVertices?: number ) : MeshBuilder =>
+{
+	const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, colorTypes: [ "uint8", "uint8", "uint8" ], maxVertices } );
+	builder.points.set ( STRIP );
+	for ( let i = 0; i < 6; ++i )
+	{
+		builder.setColor ( i, 10 * i, 20 * i, 30 * i );
+	}
+	return builder;
+};
+
+/**
+ * Get the linear color of vertex i of the color builder.
+ * @param {number} i The vertex.
+ * @returns {number[]} The color.
+ */
+const getStripColor = ( i: number ) : number[] =>
+{
+	return [ ...Color.sRGBToLinear ( [ 10 * i / 255, 20 * i / 255, 30 * i / 255 ] ), 1 ];
+};
+
+/**
+ * Expect the numbers to be close to the expected ones.
+ * @param {ArrayLike<number> | null | undefined} actual The numbers.
+ * @param {number[]} expected The expected numbers.
+ */
+const expectClose = ( actual: ( ArrayLike<number> | null | undefined ), expected: number[] ) : void =>
+{
+	expect ( actual ).to.not.be.null;
+	expect ( actual ).to.not.be.undefined;
+	expect ( actual!.length ).to.equal ( expected.length );
+	expected.forEach ( ( value, i ) => expect ( actual![i] ).to.be.closeTo ( value, 1e-6 ) );
+};
+
+/**
+ * Get the color of the state's ColorAttribute.
+ * @param {Geometry} geom The geometry.
+ * @returns {number[]} The color.
+ */
+const getStateColor = ( geom: Geometry ) : number[] =>
+{
+	const color = Array.from ( geom.state!.attributes.values() ).find (
+		( attr ) : attr is ColorAttribute => ( attr instanceof ColorAttribute ) );
+	return Array.from ( color!.color );
+};
+
 
 ///////////////////////////////////////////////////////////////////////////////
 //
@@ -223,6 +277,34 @@ export function test ()
 				expect ( points.face ).to.be.null;
 				expect ( points.edge ).to.be.null;
 				expect ( points.edgeVertices ).to.be.null;
+			} );
+
+			it ( "Should find the colors with either names, only when all three are there", function ()
+			{
+				const xyz = [ "element vertex 3", "property float x", "property float y", "property float z" ];
+				const rgb = makeHeader ( [ ...xyz, "property uchar blue", "property uchar alpha", "property uchar red", "property ushort green" ] );
+				const layout = getLayout ( rgb );
+				expect ( layout.color ).to.deep.equal ( [ 5, 6, 3 ] );
+				expect ( getColorTypes ( layout ) ).to.deep.equal ( [ "uint8", "uint16", "uint8" ] );
+
+				const diffuse = getLayout ( makeHeader ( [ ...xyz, "property float diffuse_red", "property float diffuse_green", "property float diffuse_blue" ] ) );
+				expect ( diffuse.color ).to.deep.equal ( [ 3, 4, 5 ] );
+				expect ( getColorTypes ( diffuse ) ).to.deep.equal ( [ "float32", "float32", "float32" ] );
+
+				// Not all three, or mixed names.
+				for ( const colors of [
+					[],
+					[ "property uchar red", "property uchar green" ],
+					[ "property uchar red", "property uchar green", "property uchar diffuse_blue" ],
+				] )
+				{
+					const none = getLayout ( makeHeader ( [ ...xyz, ...colors ] ) );
+					expect ( none.color ).to.be.null;
+					expect ( getColorTypes ( none ) ).to.be.null;
+				}
+
+				expect ( getLayoutError ( [ ...xyz, "property list uchar uchar red" ] ) ).to.equal (
+					"PLY property 'red' of element 'vertex' should be a number, not a list" );
 			} );
 
 			it ( "Should not use the normals unless all three are there", function ()
@@ -606,6 +688,84 @@ export function test ()
 					expect ( geometries[0].state ).to.equal ( geometries[1].state );
 					expect ( colors[0] ).to.deep.equal ( [ 0.5, 0.5, 0.5, 1 ] );
 				}
+			} );
+
+			it ( "Should make the colors linear, and copy the ones each geometry uses", function ()
+			{
+				const builder = makeColorBuilder ( 4 );
+				const colors = builder.colors!;
+				expect ( colors.length ).to.equal ( 24 );
+				for ( let i = 0; i < 6; ++i )
+				{
+					expectClose ( colors.subarray ( i * 4, ( i + 1 ) * 4 ), getStripColor ( i ) );
+				}
+
+				// The triangles are split like the other tests: vertices 0, 1, 3, 4
+				// and then 1, 2, 4, 5.
+				STRIP_FACES.forEach ( ( face ) => builder.addFace ( face ) );
+				builder.addEdge ( 5, 0 );
+				const geometries = getGeometries ( builder.finish() );
+				expect ( geometries.map ( ( g ) => g.primitives![0].topology ) ).to.deep.equal ( [ "triangle-list", "triangle-list", "line-list" ] );
+				const [ a, b, lines ] = geometries;
+				expectClose ( a.colors?.values, [ 0, 1, 3, 4 ].flatMap ( getStripColor ) );
+				expectClose ( b.colors?.values, [ 1, 2, 4, 5 ].flatMap ( getStripColor ) );
+				expectClose ( lines.colors?.values, [ 5, 0 ].flatMap ( getStripColor ) );
+			} );
+
+			it ( "Should use the colors for the points, without a copy when they fit in one geometry", function ()
+			{
+				const one = makeColorBuilder();
+				const [ geom ] = getGeometries ( one.finish() );
+				expect ( geom.colors!.values ).to.equal ( one.colors );
+
+				const split = getGeometries ( makeColorBuilder ( 4 ).finish() );
+				expectClose ( split[0].colors?.values, [ 0, 1, 2, 3 ].flatMap ( getStripColor ) );
+				expectClose ( split[1].colors?.values, [ 4, 5 ].flatMap ( getStripColor ) );
+			} );
+
+			it ( "Should make the geometries white with vertex colors, even in a developer build", function ()
+			{
+				const builder = makeColorBuilder ( 4 );
+				STRIP_FACES.forEach ( ( face ) => builder.addFace ( face ) );
+				builder.addEdge ( 0, 1 );
+				const geometries = getGeometries ( builder.finish() );
+				expect ( geometries.length ).to.equal ( 3 );
+				geometries.forEach ( ( g ) => expect ( getStateColor ( g ) ).to.deep.equal ( [ 1, 1, 1, 1 ] ) );
+				expect ( geometries[0].state ).to.equal ( geometries[1].state );
+
+				// The given color is used instead.
+				const tinted = new MeshBuilder ( { numVertices: 1, hasNormals: false, colorTypes: [ "uint8", "uint8", "uint8" ], color: [ 0.1, 0.2, 0.3, 1 ] } );
+				expectClose ( getStateColor ( getGeometries ( tinted.finish() )[0] ), [ 0.1, 0.2, 0.3, 1 ] );
+			} );
+
+			it ( "Should scale each type of color to its largest value, and clamp the ones out of range", function ()
+			{
+				const cases: [ ( "uint8" | "int8" | "uint16" | "int16" | "uint32" | "int32" | "float32" | "float64" ), number ][] = [
+					[ "uint8", 255 ], [ "int8", 127 ], [ "uint16", 65535 ], [ "int16", 32767 ],
+					[ "uint32", 4294967295 ], [ "int32", 2147483647 ], [ "float32", 1 ], [ "float64", 1 ],
+				];
+				for ( const [ type, full ] of cases )
+				{
+					const builder = new MeshBuilder ( { numVertices: 3, hasNormals: false, colorTypes: [ type, type, type ] } );
+					builder.setColor ( 0, full, 0, full / 2 );
+					builder.setColor ( 1, -full, 2 * full, full / 4 );
+					builder.setColor ( 2, full / 10, full / 5, full * 0.9 );
+					const expected = [
+						1, 0, Color.sRGBToLinear ( ( "uint8" === type ) ? ( 128 / 255 ) : 0.5 ), 1,
+						0, 1, Color.sRGBToLinear ( ( "uint8" === type ) ? ( 64 / 255 ) : 0.25 ), 1,
+						...[ 0.1, 0.2, 0.9 ].map ( ( v ) => Color.sRGBToLinear ( ( "uint8" === type ) ? ( Math.round ( v * 255 ) / 255 ) : v ) ), 1,
+					];
+					expectClose ( builder.colors, expected );
+				}
+			} );
+
+			it ( "Should have no colors when the file has none", function ()
+			{
+				const builder = makeBuilder ( STRIP );
+				expect ( builder.colors ).to.be.null;
+				builder.setColor ( 0, 1, 2, 3 ); // Does nothing.
+				STRIP_FACES.forEach ( ( face ) => builder.addFace ( face ) );
+				getGeometries ( builder.finish() ).forEach ( ( g ) => expect ( g.colors ).to.be.null );
 			} );
 
 			it ( "Should have the bounds of all the points used", function ()

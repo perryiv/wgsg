@@ -21,6 +21,7 @@ import { readText } from "../../../../lib/src/IO/Readers/PLY/Text";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
 import { PhongShading } from "../../../../lib/src/Shaders/PhongShading";
 import { SolidColor } from "../../../../lib/src/Shaders/SolidColor";
+import { Color } from "../../../../lib/src/Math/Color";
 import { Arrays, Geometry, Group, Indexed, Node as SceneNode } from "../../../../lib/src/Scene";
 import type { IProgressCallback } from "../../../../lib/src/Types";
 
@@ -363,6 +364,25 @@ export function test ()
 			}
 		} );
 
+		it ( "Should read the vertex colors, with either names", async function ()
+			{
+				const header = ( names: string[] ) => [ "ply", "format ascii 1.0", "element vertex 2", ...XYZ, ...names, "end_header" ];
+				const uchar = header ( [ "property uchar red", "property uchar green", "property uchar blue" ] );
+				const float = header ( [ "property float diffuse_blue", "property float diffuse_green", "property float diffuse_red" ] );
+				const files = [
+					makeFile ( [ ...uchar, "0 0 0 255 0 51", "1 0 0 0 102 255" ] ),
+					makeFile ( [ ...float, "0 0 0 0.2 0 1", "1 0 0 1 0.4 0" ] ),
+				];
+				for ( const file of files )
+				{
+					const geom = getOnlyGeometry ( await read ( file ) );
+					const expected = [ ...Color.sRGBToLinear ( [ 1, 0, 0.2, 1 ] ), ...Color.sRGBToLinear ( [ 0, 0.4, 1, 1 ] ) ];
+					const actual = Array.from ( geom.colors!.values! );
+					expect ( actual.length ).to.equal ( 8 );
+					expected.forEach ( ( value, i ) => expect ( actual[i] ).to.be.closeTo ( value, 1e-6 ) );
+				}
+			} );
+
 		it ( "Should accept Windows line endings, tabs, extra spaces, and empty lines", async function ()
 		{
 			const lines = makeLines ( SQUARE, SQUARE_FACES );
@@ -486,6 +506,11 @@ export function test ()
 				const faces = [ "3 0 1 x" ];
 				expect ( await getMessage ( makeLines ( SQUARE, faces ) ) ).to.equal (
 					"Error reading PLY file: Invalid value 'x' for property 'vertex_indices', in face 0 on line 14 of the PLY file" );
+
+				const colors = [ "ply", "format ascii 1.0", "element vertex 1", ...XYZ,
+					"property uchar red", "property uchar green", "property uchar blue", "end_header", "0 0 0 1 two 3" ];
+				expect ( await getMessage ( colors ) ).to.equal (
+					"Error reading PLY file: Invalid value 'two' for property 'green', in vertex 0 on line 11 of the PLY file" );
 			} );
 
 			it ( "Should reject a record with too few or too many values", async function ()
