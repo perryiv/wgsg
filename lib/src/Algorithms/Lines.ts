@@ -47,15 +47,19 @@ const makeKey = ( p0: IVector3, p1: IVector3 ) : string =>
 
 ///////////////////////////////////////////////////////////////////////////////
 //
-//	Given a sequence of points as [ x0, x1, x2, ... ] and indices for a
+//	Given a sequence of points as [ x0, x1, x2, ... ] and the vertices of a
 //	triangle list or strip, make the line-list indices that are the triangle
-//	edges. In a strip, triangle i uses indices i, i + 1, and i + 2, and the
-//	triangles that repeat an index have no area, so they're skipped. Which
-//	way each triangle goes around doesn't matter for its edges.
+//	edges. The vertices are indices, or for vertices without indices, the
+//	first one and how many, which are used in order. In a strip, triangle i
+//	uses vertices i, i + 1, and i + 2, and the triangles that repeat an index
+//	have no area, so they're skipped. Which way each triangle goes around
+//	doesn't matter for its edges.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array | Uint16Array ),
+export type ITriangleEdgeVertices = ( Uint32Array | Uint16Array | { first: number, count: number } );
+
+export const makeTriangleEdges = ( points: Float32Array, vertices: ITriangleEdgeVertices,
 	topology: ( "triangle-list" | "triangle-strip" ) = "triangle-list" ) : Uint32Array =>
 {
 	// Check input.
@@ -70,14 +74,28 @@ export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array 
 		throw new Error ( `Number of points ${points.length} not evenly divisible by 3 when making triangle edges` );
 	}
 
+	// The indices, if there are any. Otherwise the vertices are used in
+	// order, starting with the first.
+	const indices = ( ( "first" in vertices ) ? null : vertices );
+	const first = ( ( "first" in vertices ) ? vertices.first : 0 );
+	const numIndices = ( ( "first" in vertices ) ? vertices.count : vertices.length );
+
+	// Check input. Without indices, the first vertex and how many have to be
+	// whole numbers, zero or more.
+	if ( ( !Number.isInteger ( first ) ) || ( first < 0 ) )
+	{
+		throw new RangeError ( `Invalid first vertex ${first} when making triangle edges` );
+	}
+	if ( ( !Number.isInteger ( numIndices ) ) || ( numIndices < 0 ) )
+	{
+		throw new RangeError ( `Invalid number of vertices ${numIndices} when making triangle edges` );
+	}
+
 	// Check input.
-	if ( indices.length <= 0 )
+	if ( numIndices <= 0 )
 	{
 		throw new Error ( "No indices when making triangle edges" );
 	}
-
-	// Shortcut.
-	const numIndices = indices.length;
 
 	// Check input. A list has three indices for each triangle, and a strip
 	// has one more triangle for each index after the first two.
@@ -86,7 +104,27 @@ export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array 
 	{
 		throw new Error ( `Number of indices ${numIndices} not evenly divisible by 3 when making triangle edges` );
 	}
+	if ( strip && ( numIndices < 3 ) )
+	{
+		throw new Error ( `Number of indices ${numIndices} is too few for a triangle strip when making triangle edges` );
+	}
 	const step = ( strip ? 1 : 3 );
+
+	// Check input. Every vertex has to be one of the points.
+	const numPoints = ( points.length / 3 );
+	let largest = ( first + numIndices - 1 );
+	if ( indices )
+	{
+		largest = 0;
+		for ( let i = 0; i < numIndices; ++i )
+		{
+			largest = Math.max ( largest, indices[i] );
+		}
+	}
+	if ( largest >= numPoints )
+	{
+		throw new RangeError ( `Vertex ${largest} is past the last of the ${numPoints} points when making triangle edges` );
+	}
 
 	// No repeated edges.
 	const repeats = new Set < string > ();
@@ -113,9 +151,9 @@ export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array 
 	// For each triangle ...
 	for ( let i = 0; ( i + 2 ) < numIndices; i += step )
 	{
-		i0 = indices[ i + 0 ]; // Index of point 0.
-		i1 = indices[ i + 1 ]; // Index of point 1.
-		i2 = indices[ i + 2 ]; // Index of point 2.
+		i0 = ( indices ? indices[ i + 0 ] : ( first + i + 0 ) ); // Index of point 0.
+		i1 = ( indices ? indices[ i + 1 ] : ( first + i + 1 ) ); // Index of point 1.
+		i2 = ( indices ? indices[ i + 2 ] : ( first + i + 2 ) ); // Index of point 2.
 
 		// Skip a strip's triangles that have no area.
 		if ( strip && ( ( i0 === i1 ) || ( i1 === i2 ) || ( i0 === i2 ) ) )

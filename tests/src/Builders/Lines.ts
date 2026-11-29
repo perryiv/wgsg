@@ -74,6 +74,13 @@ export function test ()
 			expect ( getEdges ( buildTriangleEdges ( new Geometry ( { points: POINTS, primitives } ) ) ) ).to.deep.equal ( SQUARE_EDGES );
 		} );
 
+		it ( "Should build the edges of a triangle list without indices", function ()
+		{
+			// The first point is not in the list, so the triangle is 1, 2, 3.
+			const primitives = new Arrays ( { topology: "triangle-list", first: 1, count: 3 } );
+			expect ( getEdges ( buildTriangleEdges ( new Geometry ( { points: POINTS, primitives } ) ) ) ).to.deep.equal ( [ "1-2", "1-3", "2-3" ] );
+		} );
+
 		it ( "Should leave out the triangles of a strip that have no area", function ()
 		{
 			// The repeated 2 makes two triangles with no area, which join the
@@ -99,6 +106,48 @@ export function test ()
 				const primitives = new Arrays ( { topology, first: 1, count: 4 } );
 				expect ( buildTriangleEdges ( new Geometry ( { points: POINTS, primitives } ) ), topology ).to.be.null;
 			}
+		} );
+
+		it ( "Should not build edges without points, three numbers for each", function ()
+		{
+			const primitives = new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 0, 1, 2 ] ) } );
+			expect ( buildTriangleEdges ( new Geometry ( { primitives } ) ) ).to.be.null;
+			expect ( buildTriangleEdges ( new Geometry ( { points: new Float32Array ( 0 ), primitives } ) ) ).to.be.null;
+			expect ( buildTriangleEdges ( new Geometry ( { points: new Float32Array ( 10 ), primitives } ) ) ).to.be.null;
+		} );
+
+		it ( "Should not build edges without exactly one list of primitives", function ()
+		{
+			expect ( buildTriangleEdges ( new Geometry ( { points: POINTS } ) ) ).to.be.null;
+			const a = new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 1, 2, 3 ] ) } );
+			const b = new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 2, 4, 3 ] ) } );
+			expect ( buildTriangleEdges ( new Geometry ( { points: POINTS, primitives: [ a, b ] } ) ) ).to.be.null;
+		} );
+
+		it ( "Should not build edges without vertices, or without enough for a triangle", function ()
+		{
+			const noIndices = new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 1, 2, 3 ] ) } );
+			noIndices.indices = null;
+			const cases = [
+				[ "no indices", noIndices ],
+				[ "no vertices", new Arrays ( { topology: "triangle-list", first: 1, count: 0 } ) ],
+				[ "uneven list", new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 1, 2, 3, 4 ] ) } ) ],
+				[ "uneven list without indices", new Arrays ( { topology: "triangle-list", first: 1, count: 4 } ) ],
+				[ "short strip", new Indexed ( { topology: "triangle-strip", indices: new Uint16Array ( [ 1, 2 ] ) } ) ],
+				[ "short strip without indices", new Arrays ( { topology: "triangle-strip", first: 1, count: 2 } ) ],
+			] as const;
+			for ( const [ name, primitives ] of cases )
+			{
+				expect ( buildTriangleEdges ( new Geometry ( { points: POINTS, primitives } ) ), name ).to.be.null;
+			}
+		} );
+
+		it ( "Should throw when a vertex is past the last point", function ()
+		{
+			const indexed = new Indexed ( { topology: "triangle-strip", indices: new Uint16Array ( [ 1, 2, 3, 5 ] ) } );
+			expect ( () => buildTriangleEdges ( new Geometry ( { points: POINTS, primitives: indexed } ) ) ).to.throw ( RangeError );
+			const arrays = new Arrays ( { topology: "triangle-list", first: 3, count: 3 } );
+			expect ( () => buildTriangleEdges ( new Geometry ( { points: POINTS, primitives: arrays } ) ) ).to.throw ( RangeError );
 		} );
 	} );
 }
