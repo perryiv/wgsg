@@ -783,7 +783,8 @@ export class Surface extends BaseClass
 	}
 
 	/**
-	 * Update the scene if its dirty. This gets called when the scene is
+	 * Update the scene if its dirty, and then fit the projection's near and
+	 * far distances to its bounds. This gets called when the scene is
 	 * rendered. It's public so that it can be called at other times, too.
 	 */
 	public update ()
@@ -795,15 +796,24 @@ export class Surface extends BaseClass
 			return;
 		}
 
-		// Shortcuts.
-		const uv = this.updateVisitor;
-
-		// The update visitor does several things before and after visiting the
-		// scene so call its function to handle that.
-		uv.update ( scene );
+		// Update everything in the scene first, so the bounds are the ones
+		// this frame draws.
+		this.updateScene ( scene );
 
 		// Now update the near and far distances of the projection.
 		this.projection.updateNearFar ( scene.bounds );
+	}
+
+	/**
+	 * Update the scene. It's called before the near and far distances are
+	 * fit to the scene's bounds. Overload to update more, and call this.
+	 * @param {Node} scene - The scene.
+	 */
+	protected updateScene ( scene: Node ) : void
+	{
+		// The update visitor does several things before and after visiting the
+		// scene so call its function to handle that.
+		this.updateVisitor.update ( scene );
 	}
 
 	/**

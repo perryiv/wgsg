@@ -1211,13 +1211,16 @@ export class Viewer extends BaseClass
 	}
 
 	/**
-	 * Update the scene if its dirty. This gets called when the scene is
-	 * rendered. It's public so that it can be called at other times, too.
+	 * Update the scene, and then the decorators, which may change their
+	 * parts of the scene to fit the rest of it, like the grid does. Both
+	 * happen before the near and far distances are fit to the scene's bounds,
+	 * so the decorators are inside them in the same frame.
+	 * @param {Node} scene - The scene.
 	 */
-	public override update ()
+	protected override updateScene ( scene: Node ) : void
 	{
 		// Call this first.
-		super.update();
+		super.updateScene ( scene );
 
 		// Update the decorators.
 		this.forEachDecorator ( ( decorator: Decorator ) =>

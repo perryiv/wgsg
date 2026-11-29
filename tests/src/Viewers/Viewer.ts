@@ -200,5 +200,36 @@ export function test ()
 			expect ( f3, "Line 204" ).to.be.greaterThan ( distance + radius );
 			expect ( f3, "Line 205" ).to.be.lessThan ( MAX_FAR_DISTANCE );
 		} );
+
+		it ( "Should fit the near and far distances to the grid in the frame it changes size", function ()
+		{
+			const canvas = document.createElement ( "canvas" );
+			const viewer = new Viewer ( { canvas } );
+			viewer.resize ( 1000, 1000 );
+
+			// A small model first, so the grid is small.
+			viewer.modelScene = new SphereNode ( { center: [ 0, 0, 0 ], radius: 1 } );
+			viewer.viewAll ( { animate: false } );
+			viewer.render();
+
+			// A much bigger model, as when a file is loaded, which makes the
+			// grid bigger in the next frame.
+			viewer.modelScene = new SphereNode ( { center: [ 0, 0, 0 ], radius: 100 } );
+			viewer.dirtyDecorators();
+			viewer.viewAll ( { animate: false } );
+			const proj = ( viewer.projection as Perspective );
+
+			// The first frame should already have the distances that fit the new
+			// grid, the same as the frame after it. Before, the far distance only
+			// fit the old grid, which cut off the new one.
+			viewer.render();
+			const { near: n1, far: f1 } = proj;
+			viewer.render();
+			const { near: n2, far: f2 } = proj;
+			expect ( n1 ).to.equal ( n2 );
+			expect ( f1 ).to.equal ( f2 );
+
+			viewer.destroy();
+		} );
 	} );
 };
