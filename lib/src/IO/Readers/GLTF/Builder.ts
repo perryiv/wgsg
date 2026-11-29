@@ -17,10 +17,10 @@
 //	by more than one node is shared, unless the nodes scale it differently.
 //	Accessors used by more than one primitive share their arrays.
 //
-//	Triangle lists, triangle strips, line lists, and points are read as they
-//	are. WebGPU has no triangle fans or line loops, so fans are turned into
-//	triangle lists (see Algorithms/Triangles.ts), and line strips and loops
-//	into line lists (see Algorithms/Lines.ts). A mirrored triangle strip is
+//	Triangle lists, triangle strips, line lists, line strips, and points are
+//	read as they are. WebGPU has no triangle fans or line loops, so fans are
+//	turned into triangle lists (see Algorithms/Triangles.ts), and loops into
+//	line lists (see Algorithms/Lines.ts). A mirrored triangle strip is
 //	turned into a list too, because a list's triangles can each be turned
 //	around to keep their fronts on the same side, and a strip's can't.
 //	Primitives with an unknown mode are skipped with a warning.
@@ -806,9 +806,10 @@ export class Builder
 	}
 
 	/**
-	 * Make the primitives of lines. A list without indices uses every two
-	 * vertices as a line, and a list with indices uses them as they are.
-	 * Strips and loops are turned into lists.
+	 * Make the primitives of lines. Lists and strips use the indices as they
+	 * are. Without indices, a list uses every two vertices as a line, and a
+	 * strip uses them all in order. Loops are turned into lists, because
+	 * WebGPU has no loops.
 	 * @param {number | undefined} index The index of the accessor of the
 	 * indices, if any.
 	 * @param {ILineMode} mode The line mode.
@@ -817,13 +818,15 @@ export class Builder
 	 */
 	protected makeLines ( index: ( number | undefined ), mode: ILineMode, numVertices: number ) : ( Arrays | Indexed )
 	{
-		const topology = "line-list";
-		if ( GLTF_LINES !== mode )
+		if ( GLTF_LINE_LOOP === mode )
 		{
-			return new Indexed ( { topology, indices: this.getLines ( index, mode, numVertices ) } );
+			return new Indexed ( { topology: "line-list", indices: this.getLines ( index, mode, numVertices ) } );
 		}
+		const strip = ( GLTF_LINE_STRIP === mode );
+		const topology = ( strip ? "line-strip" : "line-list" );
+		const count = ( strip ? numVertices : ( numVertices - ( numVertices % 2 ) ) );
 		return ( ( undefined === index ) ?
-			new Arrays ( { topology, first: 0, count: ( numVertices - ( numVertices % 2 ) ) } ) :
+			new Arrays ( { topology, first: 0, count } ) :
 			new Indexed ( { topology, indices: this.getIndices ( index, numVertices ) } ) );
 	}
 
