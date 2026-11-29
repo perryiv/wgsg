@@ -85,6 +85,17 @@ export abstract class Base extends BaseClass
 	}
 
 	/**
+	 * Get the index format that a pipeline needs to draw these primitives,
+	 * which only strips drawn with indices need. These have no indices, so
+	 * they don't need one. Overload if needed.
+	 * @returns {GPUIndexFormat | undefined} The index format, or undefined.
+	 */
+	get stripIndexFormat (): ( GPUIndexFormat | undefined )
+	{
+		return undefined;
+	}
+
+	/**
 	 * Accept the draw-visitor.
 	 * @param {DrawVisitor} visitor - The visitor object.
 	 */

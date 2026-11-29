@@ -84,15 +84,15 @@ export function test ()
 				return state;
 			};
 
-			const writes = bin.getPipeline ( info, make ( null ), "triangle-list" );
-			const noWrites = bin.getPipeline ( info, make ( false ), "triangle-list" );
+			const writes = bin.getPipeline ( info, make ( null ), { topology: "triangle-list" } );
+			const noWrites = bin.getPipeline ( info, make ( false ), { topology: "triangle-list" } );
 			expect ( noWrites ).not.to.equal ( writes );
 			expect ( writes.options.depthWrite ).to.be.true;
 			expect ( noWrites.options.depthWrite ).to.be.false;
 
 			// The same options share a pipeline, and writing is the same as no attribute.
-			expect ( bin.getPipeline ( info, make ( false ), "triangle-list" ) ).to.equal ( noWrites );
-			expect ( bin.getPipeline ( info, make ( true ), "triangle-list" ) ).to.equal ( writes );
+			expect ( bin.getPipeline ( info, make ( false ), { topology: "triangle-list" } ) ).to.equal ( noWrites );
+			expect ( bin.getPipeline ( info, make ( true ), { topology: "triangle-list" } ) ).to.equal ( writes );
 			expect ( bin.numPipelines ).to.equal ( 2 );
 			expect ( info.numPipelines ).to.equal ( 2 );
 		} );

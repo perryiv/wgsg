@@ -157,6 +157,18 @@ export class Indexed extends BaseClass
 	}
 
 	/**
+	 * Get the index format that a pipeline needs to draw these primitives:
+	 * the index type if they're strips, and otherwise undefined.
+	 * @returns {GPUIndexFormat | undefined} The index format, or undefined.
+	 */
+	override get stripIndexFormat (): ( GPUIndexFormat | undefined )
+	{
+		const { topology } = this;
+		const strip = ( ( "line-strip" === topology ) || ( "triangle-strip" === topology ) );
+		return ( ( strip && this.#indices?.values ) ? this.indexType : undefined );
+	}
+
+	/**
 	 * Get the index type.
 	 * @returns {GPUIndexFormat} The index type.
 	 */

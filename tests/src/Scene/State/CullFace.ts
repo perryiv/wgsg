@@ -78,15 +78,15 @@ export function test ()
 				return state;
 			};
 
-			const none = bin.getPipeline ( info, make ( null ), "triangle-list" );
-			const back = bin.getPipeline ( info, make ( "back" ), "triangle-list" );
+			const none = bin.getPipeline ( info, make ( null ), { topology: "triangle-list" } );
+			const back = bin.getPipeline ( info, make ( "back" ), { topology: "triangle-list" } );
 			expect ( back ).not.to.equal ( none );
 			expect ( none.options ).to.deep.equal ( { topology: "triangle-list", cullMode: "none", depthWrite: true } );
 			expect ( back.options ).to.deep.equal ( { topology: "triangle-list", cullMode: "back", depthWrite: true } );
 
 			// The same options share a pipeline, and "none" is the same as no attribute.
-			expect ( bin.getPipeline ( info, make ( "back" ), "triangle-list" ) ).to.equal ( back );
-			expect ( bin.getPipeline ( info, make ( "none" ), "triangle-list" ) ).to.equal ( none );
+			expect ( bin.getPipeline ( info, make ( "back" ), { topology: "triangle-list" } ) ).to.equal ( back );
+			expect ( bin.getPipeline ( info, make ( "none" ), { topology: "triangle-list" } ) ).to.equal ( none );
 			expect ( bin.numPipelines ).to.equal ( 2 );
 			expect ( info.numPipelines ).to.equal ( 2 );
 		} );

@@ -31,20 +31,26 @@ export interface IShaderBaseInput
 
 // The settings that a render pipeline is made with, besides the shader.
 // More can be added, like stencil and blending. The state decides most of
-// them, but the topology, and whether there are vertex colors and texture
-// coordinates, depend on the geometry. The state leaves those out, and
-// leaving out the colors and texture coordinates means there are none.
+// them, but the topology, the index format of strips drawn with indices,
+// and whether there are vertex colors and texture coordinates, depend on
+// the geometry. The state leaves those out. Leaving out the strip index
+// format means the primitives are not strips with indices, and leaving out
+// the colors and texture coordinates means there are none.
 export interface IPipelineOptions
 {
 	topology: GPUPrimitiveTopology;
+	stripIndexFormat?: GPUIndexFormat;
 	cullMode: GPUCullMode;
 	depthWrite: boolean;
 	vertexColors?: boolean;
 	texCoords?: boolean;
 }
 
+// The pipeline options that the geometry decides.
+export type IGeometryPipelineOptions = Pick<IPipelineOptions, "topology" | "stripIndexFormat" | "vertexColors" | "texCoords">;
+
 // The pipeline options that a state decides.
-export type IStatePipelineOptions = Omit<IPipelineOptions, "topology" | "vertexColors" | "texCoords">;
+export type IStatePipelineOptions = Omit<IPipelineOptions, keyof IGeometryPipelineOptions>;
 
 /**
  * Make a key for the pipeline options, to tell pipelines apart.
@@ -53,7 +59,8 @@ export type IStatePipelineOptions = Omit<IPipelineOptions, "topology" | "vertexC
  */
 export const makePipelineKey = ( options: Readonly<IPipelineOptions> ) : string =>
 {
-	const key = `${options.topology} ${options.cullMode} ${options.depthWrite ? "depth-write" : "no-depth-write"}`;
+	const strip = ( options.stripIndexFormat ? ` strip-${options.stripIndexFormat}` : "" );
+	const key = `${options.topology}${strip} ${options.cullMode} ${options.depthWrite ? "depth-write" : "no-depth-write"}`;
 	const colors = ( ( true === options.vertexColors ) ? " vertex-colors" : "" );
 	const texCoords = ( ( true === options.texCoords ) ? " tex-coords" : "" );
 	return `${key}${colors}${texCoords}`;

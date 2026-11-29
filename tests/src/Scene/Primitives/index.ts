@@ -13,11 +13,13 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { test as testArrays } from "./Arrays";
+import { test as testStripIndexFormat } from "./StripIndexFormat";
 
 export function test ()
 {
 	describe ( "Primitives", function ()
 	{
 		testArrays();
+		testStripIndexFormat();
 	} );
 };
