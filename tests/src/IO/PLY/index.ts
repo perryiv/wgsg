@@ -14,6 +14,7 @@
 
 import { test as testBinary } from "./Binary";
 import { test as testCommon } from "./Common";
+import { test as testDraw } from "./Draw";
 import { test as testHeader } from "./Header";
 import { test as testText } from "./Text";
 
@@ -25,5 +26,6 @@ export function test ()
 		testCommon();
 		testText();
 		testBinary();
+		testDraw();
 	} );
 };
