@@ -431,6 +431,54 @@ export function test ()
 			[ ...edge, ...edge ].forEach ( ( value, i ) => expect ( edgeColors[i] ).to.be.closeTo ( value, 1e-6 ) );
 		} );
 
+		it ( "Should read the alpha, and draw what is see-through after the rest", async function ()
+		{
+			const lines = [
+				"ply",
+				"format ascii 1.0",
+				"element vertex 4",
+				...XYZ,
+				"property uchar red",
+				"property uchar green",
+				"property uchar blue",
+				"property uchar alpha",
+				"element face 2",
+				"property list uchar int vertex_indices",
+				"property float diffuse_red",
+				"property float diffuse_green",
+				"property float diffuse_blue",
+				"property float alpha",
+				"end_header",
+				"0 0 0 255 255 255 0",
+				"1 0 0 255 255 255 0",
+				"1 1 0 255 255 255 0",
+				"0 1 0 255 255 255 0",
+				"3 0 1 2 1 0 0 1",
+				"3 0 2 3 0 0 1 0.2",
+			];
+			const scene = await read ( makeFile ( lines ) );
+
+			// The faces' alpha wins over the vertices', so the first face is
+			// opaque, and the second is see-through, under the groups that draw
+			// its back and front faces.
+			const geometries = new Set < Geometry > ();
+			scene.traverse ( ( node ) => { if ( node instanceof Geometry ) { geometries.add ( node ); } } );
+			const [ opaque, seeThrough ] = [ ...geometries ];
+			expect ( geometries.size ).to.equal ( 2 );
+			expect ( opaque.state ).to.not.be.null;
+			expect ( seeThrough.state ).to.be.null;
+			const alphas = Array.from ( seeThrough.colors!.values! ).filter ( ( _, i ) => ( 3 === ( i % 4 ) ) );
+			alphas.forEach ( ( a ) => expect ( a ).to.be.closeTo ( 0.2, 1e-6 ) );
+			expect ( alphas.length ).to.equal ( 3 );
+			const corners = ( geom: Geometry ) =>
+			{
+				const points = Array.from ( geom.points!.values! );
+				return Array.from ( ( geom.primitives![0] as Indexed ).indices!.values! ).flatMap ( ( i ) => points.slice ( i * 3, ( i * 3 ) + 3 ) );
+			};
+			expect ( corners ( opaque ) ).to.deep.equal ( SQUARE_TRIANGLES[0] );
+			expect ( corners ( seeThrough ) ).to.deep.equal ( SQUARE_TRIANGLES[1] );
+		} );
+
 		it ( "Should accept Windows line endings, tabs, extra spaces, and empty lines", async function ()
 		{
 			const lines = makeLines ( SQUARE, SQUARE_FACES );
@@ -570,6 +618,11 @@ export function test ()
 					"0 0 0", "1 0 0", "0 1 0.5 NaN 1" ];
 				expect ( await getMessage ( edgeColors ) ).to.equal (
 					"Error reading PLY file: Invalid value 'NaN' for property 'green', in edge 0 on line 16 of the PLY file" );
+
+				const alpha = [ "ply", "format ascii 1.0", "element vertex 1", ...XYZ, "property uchar red", "property uchar green",
+					"property uchar blue", "property uchar alpha", "end_header", "0 0 0 1 2 3 half" ];
+				expect ( await getMessage ( alpha ) ).to.equal (
+					"Error reading PLY file: Invalid value 'half' for property 'alpha', in vertex 0 on line 12 of the PLY file" );
 			} );
 
 			it ( "Should reject a record with too few or too many values", async function ()

@@ -380,6 +380,43 @@ export function test ()
 			}
 		} );
 
+		it ( "Should read the alpha of vertices and edges, and draw what is see-through after the rest", async function ()
+		{
+			const xyz = [ "property float x", "property float y", "property float z" ];
+			const rgba = [ "property uchar red", "property uchar green", "property uchar blue", "property uchar alpha" ];
+			const vertex = ( i: number, alpha: number ) : IValue[] => [ ...floats ( SQUARE.slice ( i * 3, ( i * 3 ) + 3 ) ),
+				[ "uchar", 255 ], [ "uchar", 255 ], [ "uchar", 255 ], [ "uchar", alpha ] ];
+			const getAll = ( scene: SceneNode ) =>
+			{
+				const answer: Geometry[] = [];
+				scene.traverse ( ( node ) => { if ( ( node instanceof Geometry ) && !answer.includes ( node ) ) { answer.push ( node ); } } );
+				return answer;
+			};
+			for ( const little of [ true, false ] )
+			{
+				// Points, two of them see-through.
+				const points = makeFile ( [ "element vertex 4", ...xyz, ...rgba ],
+					[ ...vertex ( 0, 255 ), ...vertex ( 1, 51 ), ...vertex ( 2, 255 ), ...vertex ( 3, 51 ) ], little );
+				const [ opaque, seeThrough ] = getAll ( await read ( points ) );
+				expect ( Array.from ( opaque.points!.values! ) ).to.deep.equal ( [ ...SQUARE.slice ( 0, 3 ), ...SQUARE.slice ( 6, 9 ) ] );
+				expect ( Array.from ( seeThrough.points!.values! ) ).to.deep.equal ( [ ...SQUARE.slice ( 3, 6 ), ...SQUARE.slice ( 9, 12 ) ] );
+				expect ( seeThrough.colors!.values![3] ).to.be.closeTo ( 0.2, 1e-6 );
+				expect ( seeThrough.state!.binSort ).to.equal ( "back-to-front" );
+				expect ( opaque.state!.binSort ).to.be.null;
+
+				// Lines, one see-through by its own alpha.
+				const lines = [ "element vertex 4", ...xyz, "element edge 2", "property int vertex1", "property int vertex2", ...rgba ];
+				const values: IValue[] = [ ...floats ( SQUARE ),
+					[ "int", 0 ], [ "int", 1 ], [ "uchar", 255 ], [ "uchar", 0 ], [ "uchar", 0 ], [ "uchar", 255 ],
+					[ "int", 2 ], [ "int", 3 ], [ "uchar", 255 ], [ "uchar", 0 ], [ "uchar", 0 ], [ "uchar", 0 ] ];
+				const [ solid, clear ] = getAll ( await read ( makeFile ( lines, values, little ) ) );
+				expect ( Array.from ( solid.points!.values! ) ).to.deep.equal ( SQUARE.slice ( 0, 6 ) );
+				expect ( Array.from ( clear.points!.values! ) ).to.deep.equal ( SQUARE.slice ( 6, 12 ) );
+				expect ( Array.from ( clear.colors!.values! ) ).to.deep.equal ( [ 1, 0, 0, 0,  1, 0, 0, 0 ] );
+				expect ( clear.state!.binSort ).to.equal ( "back-to-front" );
+			}
+		} );
+
 		it ( "Should read every type, lists anywhere, polygons, and skip other elements", async function ()
 		{
 			for ( const little of [ true, false ] )
@@ -604,6 +641,14 @@ export function test ()
 				const edgeColors = [ ...LUCY_LINES ( 4, 0 ), "element edge 1", "property int vertex1", "property int vertex2", ...rgb ];
 				expect ( await getMessage ( makeFile ( edgeColors, [ ...floats ( SQUARE ), [ "int", 0 ], [ "int", 1 ], ...floats ( [ NaN, 1, 1 ] ) ] ) ) ).to.include (
 					"Invalid value 'NaN' for property 'red', in edge 0" );
+
+				// An alpha.
+				const alpha = [ ...colors, "property float alpha" ];
+				expect ( await getMessage ( makeFile ( alpha, floats ( [ 0, 0, 0, 1, 1, 1, NaN ] ) ) ) ).to.include (
+					"Invalid value 'NaN' for property 'alpha', in vertex 0" );
+				const faceAlpha = [ ...faceColors, "property float alpha" ];
+				expect ( await getMessage ( makeFile ( faceAlpha, [ ...floats ( SQUARE ), ...face ( [ 0, 1, 2 ] ), ...floats ( [ 1, 1, 1, -Infinity ] ) ] ) ) ).to.include (
+					"Invalid value '-Infinity' for property 'alpha', in face 0" );
 			} );
 
 			it ( "Should reject a negative list count", async function ()

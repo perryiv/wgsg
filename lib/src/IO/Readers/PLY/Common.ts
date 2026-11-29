@@ -33,12 +33,22 @@
 //	same names, and a face's or edge's color wins over its vertices' colors.
 //	Faces that share a vertex can have different colors, so a geometry gets
 //	a copy of the vertex for each color it's used with. The geometries with
-//	colors are white, so that the colors are drawn as they are. The alpha is
-//	not read.
+//	colors are white, so that the colors are drawn as they are.
+//
+//	The alpha (alpha, or diffuse_alpha with the diffuse_ names) is read with
+//	the colors. Integers go from 0 to the largest of their type, and floats
+//	from 0 to 1, and it isn't changed to linear. A triangle or line is
+//	see-through when its face's or edge's alpha, or else any of its
+//	vertices', is less than full. Those go in geometries of their own, which
+//	are drawn after the others, back to front, without writing depth, so
+//	that the rest of the model is drawn as it is without them. Points are
+//	split the same way.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
 import { DEVELOPER_BUILD } from "../../../Tools";
+import { buildTransparentScene } from "../../../Builders/Transparent";
+import { TRANSPARENT_BIN } from "../../../Tools/Constants";
 import { makeIndices, shrinkIndices } from "../../../Algorithms/Indices";
 import { Color as ColorTool } from "../../../Math/Color";
 import { FlatShading, PhongShading, SolidColor } from "../../../Shaders";
@@ -47,6 +57,7 @@ import type { IVector4 } from "../../../Types";
 import {
 	Arrays,
 	ColorAttribute,
+	Depth,
 	Geometry,
 	Group,
 	Indexed,
@@ -75,6 +86,10 @@ export const PLY_DEFAULT_MAX_VERTICES_PER_GEOMETRY = ( 1024 * 1024 );
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+// The positions of the red, green, and blue in a record, then the alpha if
+// there is one.
+export type IPlyColorPositions = ( [ number, number, number ] | [ number, number, number, number ] );
+
 export interface IPlyLayout
 {
 	vertex: IPlyElement;
@@ -90,25 +105,26 @@ export interface IPlyLayout
 	// file does not have all three.
 	normal: ( [ number, number, number ] | null );
 
-	// The positions of the red, green, and blue in the vertex record, or null
-	// if the file does not have all three.
-	color: ( [ number, number, number ] | null );
+	// The positions of the red, green, and blue in the vertex record, then
+	// the alpha if there is one, or null if the file does not have all three
+	// colors.
+	color: ( IPlyColorPositions | null );
 
 	// The position of the list of vertex indices in the face record, or -1
 	// if there are no faces.
 	faceIndices: number;
 
-	// The positions of the red, green, and blue in the face record, or null
-	// if there are no faces, or they do not have all three.
-	faceColor: ( [ number, number, number ] | null );
+	// The same for the face record, or null if there are no faces, or they
+	// do not have all three colors.
+	faceColor: ( IPlyColorPositions | null );
 
 	// The positions of vertex1 and vertex2 in the edge record, or null if
 	// there are no edges.
 	edgeVertices: ( [ number, number ] | null );
 
-	// The positions of the red, green, and blue in the edge record, or null
-	// if there are no edges, or they do not have all three.
-	edgeColor: ( [ number, number, number ] | null );
+	// The same for the edge record, or null if there are no edges, or they
+	// do not have all three colors.
+	edgeColor: ( IPlyColorPositions | null );
 }
 
 
@@ -134,22 +150,29 @@ const findNumberProperty = ( element: Readonly<IPlyElement>, name: string ) : nu
 
 ///////////////////////////////////////////////////////////////////////////////
 /**
- * Find the color properties. They're used only if all three are there.
- * Files use either set of names.
+ * Find the color properties. They're used only if all three colors are
+ * there. Files use either set of names. The alpha is used when it's there,
+ * with the same set of names, or as "alpha" with the diffuse_ names.
  * @param {IPlyElement} element The element.
- * @returns {[number, number, number] | null} The positions of the red,
- * green, and blue, or null if the element does not have all three.
+ * @returns {IPlyColorPositions | null} The positions of the red, green, and
+ * blue, then the alpha if there is one, or null if the element does not
+ * have all three colors.
  */
 ///////////////////////////////////////////////////////////////////////////////
 
-const findColor = ( element: Readonly<IPlyElement> ) : ( [ number, number, number ] | null ) =>
+const findColor = ( element: Readonly<IPlyElement> ) : ( IPlyColorPositions | null ) =>
 {
 	for ( const prefix of [ "", "diffuse_" ] )
 	{
 		const [ r, g, b ] = [ "red", "green", "blue" ].map ( ( name ) => findNumberProperty ( element, prefix + name ) );
 		if ( ( r >= 0 ) && ( g >= 0 ) && ( b >= 0 ) )
 		{
-			return [ r, g, b ];
+			let a = findNumberProperty ( element, prefix + "alpha" );
+			if ( ( a < 0 ) && ( "" !== prefix ) )
+			{
+				a = findNumberProperty ( element, "alpha" );
+			}
+			return ( ( a >= 0 ) ? [ r, g, b, a ] : [ r, g, b ] );
 		}
 	}
 	return null;
@@ -261,14 +284,20 @@ export const getLayout = ( header: Readonly<IPlyHeader> ) : IPlyLayout =>
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-// The types of the red, green, and blue properties.
-export type IPlyColorTypes = [ IPlyNumberType, IPlyNumberType, IPlyNumberType ];
+// The types of the red, green, and blue properties, then the alpha's if
+// there is one.
+export type IPlyColorTypes = (
+	[ IPlyNumberType, IPlyNumberType, IPlyNumberType ] |
+	[ IPlyNumberType, IPlyNumberType, IPlyNumberType, IPlyNumberType ] );
 
 // Turns a color value from the file into a linear value from 0 to 1.
 type IColorConverter = ( value: number ) => number;
 
-// The converters for the red, green, and blue.
-type IColorConverters = [ IColorConverter, IColorConverter, IColorConverter ];
+// The converters for the red, green, and blue, then the alpha if there is
+// one.
+type IColorConverters = (
+	[ IColorConverter, IColorConverter, IColorConverter ] |
+	[ IColorConverter, IColorConverter, IColorConverter, IColorConverter ] );
 
 // The elements that can have colors.
 export type IPlyColoredElement = ( "vertex" | "face" | "edge" );
@@ -293,7 +322,7 @@ let linearBytes: ( Float32Array | null ) = null;
  * @param {IPlyColoredElement} [which] Whose colors: the vertices' (the
  * default), the faces', or the edges'.
  * @returns {IPlyColorTypes | null} The types of the red, green, and blue,
- * or null if there are no colors.
+ * then the alpha if there is one, or null if there are no colors.
  */
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -307,7 +336,7 @@ export const getColorTypes = ( layout: Readonly<IPlyLayout>, which: IPlyColoredE
 	{
 		return null;
 	}
-	const [ r, g, b ] = color.map ( ( i ) =>
+	const types = color.map ( ( i ) =>
 	{
 		const property = element.properties[i];
 		if ( "number" !== property.kind )
@@ -316,7 +345,7 @@ export const getColorTypes = ( layout: Readonly<IPlyLayout>, which: IPlyColoredE
 		}
 		return property.type;
 	} );
-	return [ r, g, b ];
+	return types as IPlyColorTypes;
 };
 
 
@@ -345,7 +374,24 @@ const makeColorConverter = ( type: IPlyNumberType ) : IColorConverter =>
 
 ///////////////////////////////////////////////////////////////////////////////
 /**
- * Make the functions that convert the red, green, and blue to linear.
+ * Make the function that converts alpha values of the type to 0 to 1. The
+ * alpha is not sRGB, so it's only scaled. Values out of range are clamped.
+ * @param {IPlyNumberType} type The type of number.
+ * @returns {IColorConverter} The function.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+const makeAlphaConverter = ( type: IPlyNumberType ) : IColorConverter =>
+{
+	const full = FULL_COLOR[type];
+	return ( value: number ) => Math.min ( Math.max ( ( value / full ), 0 ), 1 );
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * Make the functions that convert the red, green, and blue to linear, and
+ * the alpha to 0 to 1.
  * @param {IPlyColorTypes | null} types The types, or null if there are no
  * colors.
  * @returns {IColorConverters | null} The functions, or null if there are no
@@ -355,11 +401,16 @@ const makeColorConverter = ( type: IPlyNumberType ) : IColorConverter =>
 
 const makeColorConverters = ( types: ( Readonly<IPlyColorTypes> | null ) ) : ( IColorConverters | null ) =>
 {
-	return ( types ? [
+	if ( !types )
+	{
+		return null;
+	}
+	const rgb: [ IColorConverter, IColorConverter, IColorConverter ] = [
 		makeColorConverter ( types[0] ),
 		makeColorConverter ( types[1] ),
 		makeColorConverter ( types[2] ),
-	] : null );
+	];
+	return ( ( 4 === types.length ) ? [ ...rgb, makeAlphaConverter ( types[3] ) ] : rgb );
 };
 
 
@@ -733,18 +784,32 @@ export class MeshBuilder
 	readonly #maxVerticesWithCopies: number;
 	readonly #maxPrimitives: number;
 
-	// The triangles and lines, made when the first one comes, and whether
-	// the reader gave any faces or edges, even ones that can't be drawn.
+	// The triangles and lines, opaque and see-through, each made when the
+	// first one comes, and whether the reader gave any faces or edges, even
+	// ones that can't be drawn.
 	#triangles: ( Parts | null ) = null;
 	#lines: ( Parts | null ) = null;
+	#seeThroughTriangles: ( Parts | null ) = null;
+	#seeThroughLines: ( Parts | null ) = null;
 	#gotFacesOrEdges = false;
 
-	// What we make. The states are null when each geometry gets its own.
+	// Whether any vertex's alpha is less than full. Until one is, there's no
+	// need to look at the vertices' alpha.
+	#someVertexSeeThrough = false;
+
+	// What we make. The colors and states are null when each geometry gets
+	// its own. The see-through states are made when they're first needed.
 	readonly #scene = new Group();
 	readonly #hasNormals: boolean;
+	readonly #triangleColor: ( Readonly<IVector4> | null );
+	readonly #lineColor: ( Readonly<IVector4> | null );
+	readonly #pointColor: ( Readonly<IVector4> | null );
 	readonly #triangleState: ( State | null );
 	readonly #lineState: ( State | null );
 	readonly #pointState: ( State | null );
+	#seeThroughTriangleStates: ( { back: State, front: State } | null ) = null;
+	#seeThroughLineState: ( State | null ) = null;
+	#seeThroughPointState: ( State | null ) = null;
 
 	/**
 	 * Construct the class.
@@ -809,6 +874,9 @@ export class MeshBuilder
 		const triangleColor = getShared ( ( null !== colorTypes ) || ( null !== faceColorTypes ) );
 		const lineColor = getShared ( linesHaveColors );
 		const pointColor = getShared ( pointsHaveColors );
+		this.#triangleColor = triangleColor;
+		this.#lineColor = lineColor;
+		this.#pointColor = pointColor;
 		this.#triangleState = ( triangleColor ? this.makeState ( triangleColor ) : null );
 		this.#lineState = ( lineColor ? this.makeUnlitState ( lineColor ) : null );
 		this.#pointState = ( ( linesHaveColors === pointsHaveColors ) ? this.#lineState :
@@ -842,6 +910,68 @@ export class MeshBuilder
 		const state = SolidColor.makeState();
 		state.addAttribute ( new ColorAttribute ( color ) );
 		return state;
+	}
+
+	/**
+	 * Make the state for see-through lines and points: drawn without
+	 * lighting, after the opaque ones, back to front, without writing depth.
+	 * @param {IVector4} color The color.
+	 * @returns {State} The state.
+	 */
+	protected makeSeeThroughUnlitState ( color: Readonly<IVector4> ) : State
+	{
+		const state = this.makeUnlitState ( color );
+		state.addAttribute ( new Depth ( { write: false } ) );
+		state.bin = TRANSPARENT_BIN;
+		state.binSort = "back-to-front";
+		return state;
+	}
+
+	/**
+	 * Get the states for the back and front faces of see-through triangles.
+	 * The geometries share them, unless each gets its own random color.
+	 * @returns {{back: State, front: State}} The states.
+	 */
+	protected getSeeThroughTriangleStates() : { back: State, front: State }
+	{
+		const shared = this.#triangleColor;
+		if ( !shared )
+		{
+			const color = makeRandomColor();
+			return { back: this.makeState ( color ), front: this.makeState ( color ) };
+		}
+		this.#seeThroughTriangleStates ??= { back: this.makeState ( shared ), front: this.makeState ( shared ) };
+		return this.#seeThroughTriangleStates;
+	}
+
+	/**
+	 * Get the state for see-through lines.
+	 * @returns {State} The state.
+	 */
+	protected getSeeThroughLineState() : State
+	{
+		const shared = this.#lineColor;
+		if ( !shared )
+		{
+			return this.makeSeeThroughUnlitState ( makeRandomColor() );
+		}
+		this.#seeThroughLineState ??= this.makeSeeThroughUnlitState ( shared );
+		return this.#seeThroughLineState;
+	}
+
+	/**
+	 * Get the state for see-through points.
+	 * @returns {State} The state.
+	 */
+	protected getSeeThroughPointState() : State
+	{
+		const shared = this.#pointColor;
+		if ( !shared )
+		{
+			return this.makeSeeThroughUnlitState ( makeRandomColor() );
+		}
+		this.#seeThroughPointState ??= this.makeSeeThroughUnlitState ( shared );
+		return this.#seeThroughPointState;
 	}
 
 	/**
@@ -916,8 +1046,10 @@ export class MeshBuilder
 	 * @param {number} red The red value in the file.
 	 * @param {number} green The green value in the file.
 	 * @param {number} blue The blue value in the file.
+	 * @param {number} [alpha] The alpha value in the file. It's used when the
+	 * builder was given its type, and is full if not given.
 	 */
-	public setColor ( index: number, red: number, green: number, blue: number ) : void
+	public setColor ( index: number, red: number, green: number, blue: number, alpha?: number ) : void
 	{
 		const colors = this.#colors;
 		const converters = this.#colorConverters;
@@ -927,7 +1059,28 @@ export class MeshBuilder
 			colors[i    ] = converters[0] ( red );
 			colors[i + 1] = converters[1] ( green );
 			colors[i + 2] = converters[2] ( blue );
+			if ( ( 4 === converters.length ) && ( undefined !== alpha ) )
+			{
+				const a = converters[3] ( alpha );
+				colors[i + 3] = a;
+				if ( a < 1 )
+				{
+					this.#someVertexSeeThrough = true;
+				}
+			}
 		}
+	}
+
+	/**
+	 * Is a vertex see-through?
+	 * @param {number} index The index of the vertex. The parts check that
+	 * it's one of the vertices, so one that isn't is not see-through here.
+	 * @returns {boolean} Whether its alpha is less than full.
+	 */
+	protected isVertexSeeThrough ( index: number ) : boolean
+	{
+		const colors = this.#colors;
+		return ( ( null !== colors ) && ( colors[( index * 4 ) + 3] < 1 ) );
 	}
 
 	/**
@@ -935,7 +1088,8 @@ export class MeshBuilder
 	 * @param {IColorConverters | null} converters The converters, or null if
 	 * these faces or edges have no colors.
 	 * @param {ArrayLike<number> | null} values The red, green, and blue in the
-	 * file, or null if not given.
+	 * file, then the alpha, or null if not given. The alpha is used when the
+	 * converters have one, and is full if not given.
 	 * @returns {Float32Array | null} The linear color, which is reused for the
 	 * next one, or null to use the vertices' colors. It's white when the
 	 * faces or edges have colors but this one was not given.
@@ -952,6 +1106,7 @@ export class MeshBuilder
 			color[0] = converters[0] ( values[0] );
 			color[1] = converters[1] ( values[1] );
 			color[2] = converters[2] ( values[2] );
+			color[3] = ( ( ( 4 === converters.length ) && ( values.length > 3 ) ) ? converters[3] ( values[3] ) : 1 );
 		}
 		else
 		{
@@ -966,8 +1121,9 @@ export class MeshBuilder
 	 * @param {ArrayLike<number>} indices The indices of the face's vertices.
 	 * @param {number} [count] How many of the indices to use.
 	 * @param {ArrayLike<number> | null} [color] The face's red, green, and
-	 * blue in the file. It's used when the builder was given the types of the
-	 * faces' colors, and is white then if not given.
+	 * blue in the file, then its alpha if it has one. It's used when the
+	 * builder was given the types of the faces' colors, and is white then if
+	 * not given.
 	 */
 	public addFace ( indices: ArrayLike<number>, count = indices.length, color: ( ArrayLike<number> | null ) = null ) : void
 	{
@@ -976,11 +1132,10 @@ export class MeshBuilder
 		{
 			return;
 		}
-		const triangles = this.getTriangles();
 		const linear = this.convertPartColor ( this.#faceColorConverters, color );
 		for ( let i = 2; i < count; ++i )
 		{
-			triangles.addTriangle ( indices[0], indices[i - 1], indices[i], linear );
+			this.addConvertedTriangle ( indices[0], indices[i - 1], indices[i], linear );
 		}
 	}
 
@@ -990,58 +1145,121 @@ export class MeshBuilder
 	 * @param {number} b The index of the second vertex.
 	 * @param {number} c The index of the third vertex.
 	 * @param {ArrayLike<number> | null} [color] The red, green, and blue in
-	 * the file, like a face's.
+	 * the file, then the alpha, like a face's.
 	 */
 	public addTriangle ( a: number, b: number, c: number, color: ( ArrayLike<number> | null ) = null ) : void
 	{
 		this.#gotFacesOrEdges = true;
-		const triangles = this.getTriangles();
-		triangles.addTriangle ( a, b, c, this.convertPartColor ( this.#faceColorConverters, color ) );
+		this.addConvertedTriangle ( a, b, c, this.convertPartColor ( this.#faceColorConverters, color ) );
 	}
 
 	/**
-	 * Get the triangles, making them when the first one comes.
+	 * Add a triangle to the opaque or see-through triangles. It's see-through
+	 * when its own alpha, or else any of its vertices', is less than full.
+	 * @param {number} a The index of the first vertex.
+	 * @param {number} b The index of the second vertex.
+	 * @param {number} c The index of the third vertex.
+	 * @param {Float32Array | null} color Its linear color, or null to use the
+	 * vertices' colors.
+	 */
+	protected addConvertedTriangle ( a: number, b: number, c: number, color: ( Float32Array | null ) ) : void
+	{
+		const seeThrough = ( color ? ( color[3] < 1 ) : ( this.#someVertexSeeThrough &&
+			( this.isVertexSeeThrough ( a ) || this.isVertexSeeThrough ( b ) || this.isVertexSeeThrough ( c ) ) ) );
+		this.getTriangles ( seeThrough ).addTriangle ( a, b, c, color );
+	}
+
+	/**
+	 * Get the opaque or see-through triangles, making them when the first one
+	 * comes.
+	 * @param {boolean} seeThrough Whether to get the see-through triangles.
 	 * @returns {Parts} The triangles.
 	 */
-	protected getTriangles () : Parts
+	protected getTriangles ( seeThrough: boolean ) : Parts
 	{
-		const ownColors = ( null !== this.#faceColorConverters );
-		this.#triangles ??= new Parts ( {
-			topology: "triangle-list",
-			points: this.#points,
-			normals: this.#normals,
-			colors: ( ownColors ? null : this.#colors ),
-			ownColors,
-			maxVertices: ( ownColors ? this.#maxVerticesWithCopies : this.#maxVertices ),
-			maxPrimitives: this.#maxPrimitives,
-			onGeometry: ( geom ) => { this.addGeometry ( geom, this.#triangleState ?? this.makeState ( makeRandomColor() ) ); },
+		if ( seeThrough )
+		{
+			this.#seeThroughTriangles ??= this.makeParts ( "triangle-list", ( geom ) => { this.addSeeThroughTriangles ( geom ); } );
+			return this.#seeThroughTriangles;
+		}
+		this.#triangles ??= this.makeParts ( "triangle-list", ( geom ) =>
+		{
+			this.addGeometry ( geom, this.#triangleState ?? this.makeState ( makeRandomColor() ) );
 		} );
 		return this.#triangles;
 	}
 
 	/**
-	 * Add an edge, a line between two vertices.
+	 * Add an edge, a line between two vertices. It's see-through when its own
+	 * alpha, or else either of its vertices', is less than full.
 	 * @param {number} a The index of the first vertex.
 	 * @param {number} b The index of the second vertex.
 	 * @param {ArrayLike<number> | null} [color] The edge's red, green, and
-	 * blue in the file. It's used when the builder was given the types of the
-	 * edges' colors, and is white then if not given.
+	 * blue in the file, then its alpha if it has one. It's used when the
+	 * builder was given the types of the edges' colors, and is white then if
+	 * not given.
 	 */
 	public addEdge ( a: number, b: number, color: ( ArrayLike<number> | null ) = null ) : void
 	{
 		this.#gotFacesOrEdges = true;
-		const ownColors = ( null !== this.#edgeColorConverters );
-		this.#lines ??= new Parts ( {
-			topology: "line-list",
+		const linear = this.convertPartColor ( this.#edgeColorConverters, color );
+		const seeThrough = ( linear ? ( linear[3] < 1 ) : ( this.#someVertexSeeThrough &&
+			( this.isVertexSeeThrough ( a ) || this.isVertexSeeThrough ( b ) ) ) );
+		this.getLines ( seeThrough ).addLine ( a, b, linear );
+	}
+
+	/**
+	 * Get the opaque or see-through lines, making them when the first one
+	 * comes.
+	 * @param {boolean} seeThrough Whether to get the see-through lines.
+	 * @returns {Parts} The lines.
+	 */
+	protected getLines ( seeThrough: boolean ) : Parts
+	{
+		if ( seeThrough )
+		{
+			this.#seeThroughLines ??= this.makeParts ( "line-list", ( geom ) => { this.addGeometry ( geom, this.getSeeThroughLineState() ); } );
+			return this.#seeThroughLines;
+		}
+		this.#lines ??= this.makeParts ( "line-list", ( geom ) =>
+		{
+			this.addGeometry ( geom, this.#lineState ?? this.makeUnlitState ( makeRandomColor() ) );
+		} );
+		return this.#lines;
+	}
+
+	/**
+	 * Make the parts for triangles or lines.
+	 * @param {string} topology A triangle list or line list.
+	 * @param {Function} onGeometry Called with each geometry made.
+	 * @returns {Parts} The parts.
+	 */
+	protected makeParts ( topology: ( "triangle-list" | "line-list" ), onGeometry: ( ( geom: Geometry ) => void ) ) : Parts
+	{
+		const triangles = ( "triangle-list" === topology );
+		const ownColors = ( null !== ( triangles ? this.#faceColorConverters : this.#edgeColorConverters ) );
+		return new Parts ( {
+			topology,
 			points: this.#points,
-			normals: null, // Lines are drawn without lighting.
+			normals: ( triangles ? this.#normals : null ), // Lines are drawn without lighting.
 			colors: ( ownColors ? null : this.#colors ),
 			ownColors,
 			maxVertices: ( ownColors ? this.#maxVerticesWithCopies : this.#maxVertices ),
 			maxPrimitives: this.#maxPrimitives,
-			onGeometry: ( geom ) => { this.addGeometry ( geom, this.#lineState ?? this.makeUnlitState ( makeRandomColor() ) ); },
+			onGeometry,
 		} );
-		this.#lines.addLine ( a, b, this.convertPartColor ( this.#edgeColorConverters, color ) );
+	}
+
+	/**
+	 * Add a geometry of see-through triangles to the scene, drawn back faces
+	 * first and then front faces, after the opaque ones.
+	 * @param {Geometry} geom The geometry.
+	 */
+	protected addSeeThroughTriangles ( geom: Geometry ) : void
+	{
+		void geom.box; // Calculate the bounds now, to speed things up later.
+		const { back, front } = this.getSeeThroughTriangleStates();
+		this.#scene.addChild ( buildTransparentScene ( { geometry: geom, back, front } ) );
 	}
 
 	/**
@@ -1057,11 +1275,56 @@ export class MeshBuilder
 	}
 
 	/**
+	 * Get the state for a geometry of points.
+	 * @param {boolean} seeThrough Whether the points are see-through.
+	 * @returns {State} The state.
+	 */
+	protected getPointState ( seeThrough: boolean ) : State
+	{
+		return ( seeThrough ? this.getSeeThroughPointState() : ( this.#pointState ?? this.makeUnlitState ( makeRandomColor() ) ) );
+	}
+
+	/**
+	 * Add all the vertices as points. The opaque and see-through ones go in
+	 * geometries of their own.
+	 */
+	protected addPoints() : void
+	{
+		// Without see-through vertices, they're all opaque.
+		const numVertices = this.#numVertices;
+		if ( !this.#someVertexSeeThrough )
+		{
+			this.addAllPoints ( false );
+			return;
+		}
+
+		// Count the see-through ones. When they all are, it's like above.
+		let numSeeThrough = 0;
+		for ( let i = 0; i < numVertices; ++i )
+		{
+			if ( this.isVertexSeeThrough ( i ) )
+			{
+				++numSeeThrough;
+			}
+		}
+		if ( numSeeThrough === numVertices )
+		{
+			this.addAllPoints ( true );
+			return;
+		}
+
+		// Otherwise each kind gets a copy of its vertices.
+		this.addSomePoints ( false, numVertices - numSeeThrough );
+		this.addSomePoints ( true, numSeeThrough );
+	}
+
+	/**
 	 * Add all the vertices as points, in geometries of at most the most
 	 * vertices. When they fit in one, it uses the arrays of all the points
 	 * and colors, without a copy.
+	 * @param {boolean} seeThrough Whether the points are see-through.
 	 */
-	protected addPoints() : void
+	protected addAllPoints ( seeThrough: boolean ) : void
 	{
 		const numVertices = this.#numVertices;
 		const maxVertices = this.#maxVertices;
@@ -1072,7 +1335,60 @@ export class MeshBuilder
 			const points = ( all ? this.#points : this.#points.slice ( first * 3, ( first + count ) * 3 ) );
 			const colors = ( all ? this.#colors : ( this.#colors?.slice ( first * 4, ( first + count ) * 4 ) ?? null ) );
 			const primitives = new Arrays ( { topology: "point-list", first: 0, count } );
-			this.addGeometry ( new Geometry ( { points, colors, primitives } ), this.#pointState ?? this.makeUnlitState ( makeRandomColor() ) );
+			this.addGeometry ( new Geometry ( { points, colors, primitives } ), this.getPointState ( seeThrough ) );
+		}
+	}
+
+	/**
+	 * Add the opaque or see-through vertices as points, in geometries of at
+	 * most the most vertices, each with a copy of its points and colors.
+	 * @param {boolean} seeThrough Whether to add the see-through vertices.
+	 * @param {number} count How many of them there are.
+	 */
+	protected addSomePoints ( seeThrough: boolean, count: number ) : void
+	{
+		const numVertices = this.#numVertices;
+		const maxVertices = this.#maxVertices;
+		const allPoints = this.#points;
+		const allColors = this.#colors;
+		let points: ( Float32Array | null ) = null;
+		let colors: ( Float32Array | null ) = null;
+		let size = 0;
+		let used = 0;
+		let left = count;
+		for ( let i = 0; ( ( i < numVertices ) && ( left > 0 ) ); ++i )
+		{
+			if ( this.isVertexSeeThrough ( i ) !== seeThrough )
+			{
+				continue;
+			}
+
+			// Start the next geometry, just big enough.
+			if ( !points )
+			{
+				size = Math.min ( maxVertices, left );
+				points = new Float32Array ( size * 3 );
+				colors = ( allColors ? new Float32Array ( size * 4 ) : null );
+				used = 0;
+			}
+
+			// Copy the vertex.
+			points.set ( allPoints.subarray ( i * 3, ( i + 1 ) * 3 ), used * 3 );
+			if ( colors && allColors )
+			{
+				colors.set ( allColors.subarray ( i * 4, ( i + 1 ) * 4 ), used * 4 );
+			}
+			++used;
+			--left;
+
+			// Make the geometry when it's full.
+			if ( used === size )
+			{
+				const primitives = new Arrays ( { topology: "point-list", first: 0, count: size } );
+				this.addGeometry ( new Geometry ( { points, colors, primitives } ), this.getPointState ( seeThrough ) );
+				points = null;
+				colors = null;
+			}
 		}
 	}
 
@@ -1085,6 +1401,8 @@ export class MeshBuilder
 	{
 		this.#triangles?.flush();
 		this.#lines?.flush();
+		this.#seeThroughTriangles?.flush();
+		this.#seeThroughLines?.flush();
 		if ( !this.#gotFacesOrEdges )
 		{
 			this.addPoints();

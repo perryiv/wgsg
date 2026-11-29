@@ -19,7 +19,9 @@ import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
 import { PhongShading } from "../../../../lib/src/Shaders/PhongShading";
 import { SolidColor } from "../../../../lib/src/Shaders/SolidColor";
 import { Color } from "../../../../lib/src/Math/Color";
-import { Arrays, ColorAttribute, Geometry, Group, Indexed } from "../../../../lib/src/Scene";
+import { TRANSPARENT_BIN } from "../../../../lib/src/Tools/Constants";
+import { Arrays, ColorAttribute, CullFace, Depth, Geometry, Group, Indexed, State } from "../../../../lib/src/Scene";
+import type { Node as SceneNode } from "../../../../lib/src/Scene";
 import {
 	getColorTypes,
 	getLayout,
@@ -174,6 +176,51 @@ const addLinesThrough = ( builder: MeshBuilder, count: number ) : void =>
 	}
 };
 
+/**
+ * Get each geometry in the scene with the state it's drawn with, its own or
+ * else the nearest one above it. A geometry under more than one group is
+ * listed once for each.
+ * @param {SceneNode} node The scene.
+ * @param {State | null} [above] The state above it.
+ * @returns {{ geom: Geometry, state: State | null }[]} The geometries and states.
+ */
+const getDrawn = ( node: SceneNode, above: ( State | null ) = null ) : { geom: Geometry, state: ( State | null ) }[] =>
+{
+	const state = ( node.state ?? above );
+	if ( node instanceof Geometry )
+	{
+		return [ { geom: node, state } ];
+	}
+	const answer: { geom: Geometry, state: ( State | null ) }[] = [];
+	if ( node instanceof Group )
+	{
+		node.forEachChild ( ( child ) => { answer.push ( ...getDrawn ( child, state ) ); } );
+	}
+	return answer;
+};
+
+/**
+ * Is the state for see-through shapes: in the transparent bin, sorted back
+ * to front, without writing depth?
+ * @param {State | null} state The state.
+ * @returns {boolean} Whether it is.
+ */
+const isSeeThrough = ( state: ( State | null ) ) : boolean =>
+{
+	const depth = state?.getAttribute ( Depth.getClassName() ) as ( Depth | null | undefined );
+	return ( ( TRANSPARENT_BIN === state?.bin ) && ( "back-to-front" === state.binSort ) && ( false === depth?.write ) );
+};
+
+/**
+ * Get the cull mode of the state, or null if it has none.
+ * @param {State | null} state The state.
+ * @returns {string | null} The cull mode.
+ */
+const getCullMode = ( state: ( State | null ) ) : ( string | null ) =>
+{
+	return ( ( state?.getAttribute ( CullFace.getClassName() ) as ( CullFace | null | undefined ) )?.mode ?? null );
+};
+
 // Six points that make a strip of four triangles:
 //
 //	3---4---5
@@ -310,8 +357,8 @@ export function test ()
 				const xyz = [ "element vertex 3", "property float x", "property float y", "property float z" ];
 				const rgb = makeHeader ( [ ...xyz, "property uchar blue", "property uchar alpha", "property uchar red", "property ushort green" ] );
 				const layout = getLayout ( rgb );
-				expect ( layout.color ).to.deep.equal ( [ 5, 6, 3 ] );
-				expect ( getColorTypes ( layout ) ).to.deep.equal ( [ "uint8", "uint16", "uint8" ] );
+				expect ( layout.color ).to.deep.equal ( [ 5, 6, 3, 4 ] ); // With the alpha.
+				expect ( getColorTypes ( layout ) ).to.deep.equal ( [ "uint8", "uint16", "uint8", "uint8" ] );
 
 				const diffuse = getLayout ( makeHeader ( [ ...xyz, "property float diffuse_red", "property float diffuse_green", "property float diffuse_blue" ] ) );
 				expect ( diffuse.color ).to.deep.equal ( [ 3, 4, 5 ] );
@@ -331,6 +378,34 @@ export function test ()
 
 				expect ( getLayoutError ( [ ...xyz, "property list uchar uchar red" ] ) ).to.equal (
 					"PLY property 'red' of element 'vertex' should be a number, not a list" );
+			} );
+
+			it ( "Should find the alpha with the colors, with either names", function ()
+			{
+				const xyz = [ "element vertex 3", "property float x", "property float y", "property float z" ];
+				const rgb = [ "property uchar red", "property uchar green", "property uchar blue" ];
+				const diffuse = [ "property float diffuse_red", "property float diffuse_green", "property float diffuse_blue" ];
+				expect ( getLayout ( makeHeader ( [ ...xyz, ...rgb, "property uchar alpha" ] ) ).color ).to.deep.equal ( [ 3, 4, 5, 6 ] );
+				expect ( getLayout ( makeHeader ( [ ...xyz, "property float diffuse_alpha", ...diffuse ] ) ).color ).to.deep.equal ( [ 4, 5, 6, 3 ] );
+				expect ( getLayout ( makeHeader ( [ ...xyz, ...diffuse, "property ushort alpha" ] ) ).color ).to.deep.equal ( [ 3, 4, 5, 6 ] );
+				expect ( getColorTypes ( getLayout ( makeHeader ( [ ...xyz, ...diffuse, "property ushort alpha" ] ) ) ) ).to.deep.equal (
+					[ "float32", "float32", "float32", "uint16" ] );
+
+				// Without all three colors, or with the other set's alpha.
+				expect ( getLayout ( makeHeader ( [ ...xyz, "property uchar alpha" ] ) ).color ).to.be.null;
+				expect ( getLayout ( makeHeader ( [ ...xyz, ...rgb, "property uchar diffuse_alpha" ] ) ).color ).to.deep.equal ( [ 3, 4, 5 ] );
+
+				// The faces and edges.
+				const layout = getLayout ( makeHeader ( [ ...xyz,
+					"element face 1", "property list uchar int vertex_indices", ...rgb, "property uchar alpha",
+					"element edge 1", "property int vertex1", "property int vertex2", "property float alpha", ...diffuse ] ) );
+				expect ( layout.faceColor ).to.deep.equal ( [ 1, 2, 3, 4 ] );
+				expect ( getColorTypes ( layout, "face" ) ).to.deep.equal ( [ "uint8", "uint8", "uint8", "uint8" ] );
+				expect ( layout.edgeColor ).to.deep.equal ( [ 3, 4, 5, 2 ] );
+				expect ( getColorTypes ( layout, "edge" ) ).to.deep.equal ( [ "float32", "float32", "float32", "float32" ] );
+
+				expect ( getLayoutError ( [ ...xyz, ...rgb, "property list uchar uchar alpha" ] ) ).to.equal (
+					"PLY property 'alpha' of element 'vertex' should be a number, not a list" );
 			} );
 
 			it ( "Should find the colors of the faces and edges, with either names, only when all three are there", function ()
@@ -984,6 +1059,180 @@ export function test ()
 				const [ p ] = getGeometries ( points.finish() );
 				expect ( p.primitives![0].topology ).to.equal ( "point-list" );
 				expect ( getStateColor ( p ) ).to.not.deep.equal ( white );
+			} );
+
+			it ( "Should scale the alpha without making it linear, and clamp it", function ()
+			{
+				const uchar = new MeshBuilder ( { numVertices: 4, hasNormals: false, colorTypes: [ "uint8", "uint8", "uint8", "uint8" ] } );
+				uchar.setColor ( 0, 255, 255, 255, 128 );
+				uchar.setColor ( 1, 255, 255, 255, -5 );
+				uchar.setColor ( 2, 255, 255, 255, 300 );
+				uchar.setColor ( 3, 255, 255, 255 ); // Not given, so full.
+				expectClose ( [ 0, 1, 2, 3 ].map ( ( i ) => uchar.colors![( i * 4 ) + 3] ), [ 128 / 255, 0, 1, 1 ] );
+
+				const float = new MeshBuilder ( { numVertices: 1, hasNormals: false, colorTypes: [ "float32", "float32", "float32", "float32" ] } );
+				float.setColor ( 0, 0.5, 0.5, 0.5, 0.5 );
+				expectClose ( float.colors, [ Color.sRGBToLinear ( 0.5 ), Color.sRGBToLinear ( 0.5 ), Color.sRGBToLinear ( 0.5 ), 0.5 ] );
+
+				// Without the alpha's type, it's ignored.
+				const none = new MeshBuilder ( { numVertices: 1, hasNormals: false, colorTypes: [ "uint8", "uint8", "uint8" ] } );
+				none.setColor ( 0, 255, 255, 255, 0 );
+				expect ( none.colors![3] ).to.equal ( 1 );
+			} );
+
+			it ( "Should put the see-through triangles in geometries of their own, drawn back faces first", function ()
+			{
+				// Vertex 4 is see-through, so all but the first triangle are.
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, colorTypes: [ "uint8", "uint8", "uint8", "uint8" ] } );
+				builder.points.set ( STRIP );
+				for ( let i = 0; i < 6; ++i )
+				{
+					builder.setColor ( i, 255, 255, 255, ( ( 4 === i ) ? 128 : 255 ) );
+				}
+				STRIP_FACES.forEach ( ( face ) => builder.addFace ( face ) );
+				const drawn = getDrawn ( builder.finish() );
+				expect ( drawn.length ).to.equal ( 3 );
+				const [ opaque, back, front ] = drawn;
+
+				// The opaque triangle is drawn as before.
+				expect ( getArrays ( opaque.geom ).indices.length ).to.equal ( 3 );
+				expect ( isSeeThrough ( opaque.state ) ).to.be.false;
+				expect ( opaque.state!.shader ).to.equal ( FlatShading.instance );
+
+				// The others are one geometry, drawn twice.
+				expect ( back.geom ).to.equal ( front.geom );
+				expect ( getArrays ( back.geom ).indices.length ).to.equal ( 9 );
+				expect ( back.geom.state ).to.be.null;
+				expect ( isSeeThrough ( back.state ) ).to.be.true;
+				expect ( isSeeThrough ( front.state ) ).to.be.true;
+				expect ( getCullMode ( back.state ) ).to.equal ( "front" );
+				expect ( getCullMode ( front.state ) ).to.equal ( "back" );
+				expect ( back.state!.shader ).to.equal ( FlatShading.instance );
+				expect ( getStateColor ( opaque.geom ) ).to.deep.equal ( [ 1, 1, 1, 1 ] );
+				const color = back.state!.getAttribute ( ColorAttribute.getClassName() ) as ColorAttribute;
+				expect ( Array.from ( color.color ) ).to.deep.equal ( [ 1, 1, 1, 1 ] );
+
+				// The see-through vertex keeps its alpha.
+				const colors = back.geom.colors!.values!;
+				const alphas = Array.from ( { length: colors.length / 4 }, ( _, i ) => colors[( i * 4 ) + 3] );
+				expect ( alphas.filter ( ( a ) => ( a < 1 ) ).length ).to.equal ( 1 );
+			} );
+
+			it ( "Should use a face's alpha instead of its vertices'", function ()
+			{
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false,
+					colorTypes: [ "uint8", "uint8", "uint8", "uint8" ], faceColorTypes: [ "uint8", "uint8", "uint8", "uint8" ] } );
+				builder.points.set ( STRIP );
+				for ( let i = 0; i < 6; ++i )
+				{
+					builder.setColor ( i, 255, 255, 255, 0 ); // All see-through.
+				}
+				builder.addFace ( [ 0, 1, 3 ], 3, [ 255, 0, 0, 255 ] ); // Opaque.
+				builder.addFace ( [ 1, 4, 3 ], 3, [ 255, 0, 0, 100 ] ); // See-through.
+				builder.addFace ( [ 1, 2, 4 ], 3, [ 255, 0, 0 ] ); // Without its alpha, it's full.
+				const drawn = getDrawn ( builder.finish() );
+				expect ( drawn.length ).to.equal ( 3 );
+				expect ( getArrays ( drawn[0].geom ).indices.length ).to.equal ( 6 );
+				expect ( isSeeThrough ( drawn[0].state ) ).to.be.false;
+				expect ( getArrays ( drawn[1].geom ).indices.length ).to.equal ( 3 );
+				expect ( isSeeThrough ( drawn[1].state ) ).to.be.true;
+				expectClose ( drawn[1].geom.colors?.values, [ 1, 0, 0, 100 / 255,  1, 0, 0, 100 / 255,  1, 0, 0, 100 / 255 ] );
+			} );
+
+			it ( "Should put the see-through lines in geometries of their own, drawn without lighting", function ()
+			{
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, edgeColorTypes: [ "float32", "float32", "float32", "float32" ] } );
+				builder.points.set ( STRIP );
+				builder.addEdge ( 0, 1, [ 1, 0, 0, 1 ] );
+				builder.addEdge ( 1, 2, [ 1, 0, 0, 0.25 ] );
+				builder.addEdge ( 2, 5, [ 1, 0, 0, 0.25 ] );
+				const drawn = getDrawn ( builder.finish() );
+				expect ( drawn.length ).to.equal ( 2 );
+				const [ opaque, seeThrough ] = drawn;
+				expect ( isSeeThrough ( opaque.state ) ).to.be.false;
+				expect ( isSeeThrough ( seeThrough.state ) ).to.be.true;
+				expect ( seeThrough.state ).to.equal ( seeThrough.geom.state );
+				expect ( seeThrough.state!.shader ).to.equal ( SolidColor.instance );
+				expect ( getCullMode ( seeThrough.state ) ).to.be.null;
+				const prims = seeThrough.geom.primitives![0] as Indexed;
+				expect ( prims.topology ).to.equal ( "line-list" );
+				expect ( Array.from ( prims.indices!.values! ) ).to.deep.equal ( [ 0, 1,  1, 2 ] );
+			} );
+
+			it ( "Should split the points into opaque and see-through ones, and copy them only when they're mixed", function ()
+			{
+				const make = ( alphas: number[], maxVertices?: number ) =>
+				{
+					const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, colorTypes: [ "uint8", "uint8", "uint8", "uint8" ], maxVertices } );
+					builder.points.set ( STRIP );
+					alphas.forEach ( ( a, i ) => builder.setColor ( i, 255, 255, 255, a ) );
+					return builder;
+				};
+
+				// All opaque, or all see-through, uses the arrays without a copy.
+				for ( const alpha of [ 255, 10 ] )
+				{
+					const builder = make ( [ alpha, alpha, alpha, alpha, alpha, alpha ] );
+					const drawn = getDrawn ( builder.finish() );
+					expect ( drawn.length ).to.equal ( 1 );
+					expect ( drawn[0].geom.points!.values ).to.equal ( builder.points );
+					expect ( drawn[0].geom.colors!.values ).to.equal ( builder.colors );
+					expect ( isSeeThrough ( drawn[0].state ) ).to.equal ( alpha < 255 );
+				}
+
+				// Mixed, each kind gets a copy of its vertices.
+				const mixed = getDrawn ( make ( [ 255, 10, 255, 10, 10, 255 ] ).finish() );
+				expect ( mixed.length ).to.equal ( 2 );
+				const [ opaque, seeThrough ] = mixed;
+				const pointsOf = ( indices: number[] ) => indices.flatMap ( ( i ) => STRIP.slice ( i * 3, ( i * 3 ) + 3 ) );
+				expect ( Array.from ( opaque.geom.points!.values! ) ).to.deep.equal ( pointsOf ( [ 0, 2, 5 ] ) );
+				expect ( Array.from ( seeThrough.geom.points!.values! ) ).to.deep.equal ( pointsOf ( [ 1, 3, 4 ] ) );
+				expect ( ( opaque.geom.primitives![0] as Arrays ).count ).to.equal ( 3 );
+				expect ( isSeeThrough ( opaque.state ) ).to.be.false;
+				expect ( isSeeThrough ( seeThrough.state ) ).to.be.true;
+				expect ( seeThrough.state!.shader ).to.equal ( SolidColor.instance );
+				expectClose ( seeThrough.geom.colors?.values, [ 1, 1, 1, 10 / 255,  1, 1, 1, 10 / 255,  1, 1, 1, 10 / 255 ] );
+
+				// And split into geometries of at most the most vertices.
+				const split = getDrawn ( make ( [ 255, 10, 255, 255, 10, 255 ], 3 ).finish() );
+				expect ( split.map ( ( d ) => ( d.geom.primitives![0] as Arrays ).count ) ).to.deep.equal ( [ 3, 1, 2 ] );
+				expect ( split.map ( ( d ) => isSeeThrough ( d.state ) ) ).to.deep.equal ( [ false, false, true ] );
+				expect ( Array.from ( split[1].geom.points!.values! ) ).to.deep.equal ( pointsOf ( [ 5 ] ) );
+				expect ( Array.from ( split[2].geom.points!.values! ) ).to.deep.equal ( pointsOf ( [ 1, 4 ] ) );
+			} );
+
+			it ( "Should share the see-through states between geometries", function ()
+			{
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, colorTypes: [ "uint8", "uint8", "uint8", "uint8" ], maxVertices: 4 } );
+				builder.points.set ( STRIP );
+				for ( let i = 0; i < 6; ++i )
+				{
+					builder.setColor ( i, 255, 255, 255, 128 );
+				}
+				STRIP_FACES.forEach ( ( face ) => builder.addFace ( face ) );
+				const drawn = getDrawn ( builder.finish() );
+				expect ( drawn.length ).to.equal ( 4 ); // Two geometries, each drawn twice.
+				expect ( drawn[0].geom ).to.not.equal ( drawn[2].geom );
+				expect ( drawn[0].state ).to.equal ( drawn[2].state );
+				expect ( drawn[1].state ).to.equal ( drawn[3].state );
+				expect ( drawn[0].state ).to.not.equal ( drawn[1].state );
+			} );
+
+			it ( "Should draw everything as before when all the alpha is full", function ()
+			{
+				const builder = new MeshBuilder ( { numVertices: 6, hasNormals: false, colorTypes: [ "uint8", "uint8", "uint8", "uint8" ],
+					faceColorTypes: [ "uint8", "uint8", "uint8", "uint8" ] } );
+				builder.points.set ( STRIP );
+				for ( let i = 0; i < 6; ++i )
+				{
+					builder.setColor ( i, 255, 255, 255, 255 );
+				}
+				STRIP_FACES.forEach ( ( face ) => builder.addFace ( face, 3, [ 0, 255, 0, 255 ] ) );
+				builder.addEdge ( 0, 5 );
+				const drawn = getDrawn ( builder.finish() );
+				expect ( drawn.length ).to.equal ( 2 );
+				drawn.forEach ( ( d ) => expect ( isSeeThrough ( d.state ) ).to.be.false );
+				drawn.forEach ( ( d ) => expect ( d.state?.getAttribute ( Depth.getClassName() ) ).to.be.null );
 			} );
 
 			it ( "Should have the bounds of all the points used", function ()
