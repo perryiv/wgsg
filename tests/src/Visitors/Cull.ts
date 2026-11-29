@@ -17,12 +17,14 @@ import { Frustum, ViewFrustum } from "../../../lib/src/Math";
 import { mat4 } from "gl-matrix";
 import { State } from "../../../lib/src/Scene/State/State";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
+import { PhongEdges } from "../../../lib/src/Shaders/PhongEdges";
 import { makeRenderGraphInfo, Root, type StateGroup } from "../../../lib/src/Render";
 import type { IMatrix44 } from "../../../lib/src/Types";
 import {
 	Arrays,
 	Geometry,
 	Group,
+	Indexed,
 	ProjectionNode,
 	type Shape,
 	SphereNode as Sphere,
@@ -91,6 +93,52 @@ const cullScene = ( scene: Group, frustum: ( Frustum | null ) = null ) =>
 	return { root, info: cv.renderGraphInfo, matrices };
 };
 
+/**
+ * Get each shape that the render graph has, with its pipeline's topology
+ * and its matrix, in the order of the render graph.
+ * @param {Root} root - The render graph root.
+ * @returns {Array} The shape, topology, and matrix of each one.
+ */
+const getEntries = ( root: Root ) =>
+{
+	const entries: { shape: Shape, topology: GPUPrimitiveTopology, matrix: number }[] = [];
+	root.forEachLayer ( ( layer ) =>
+	{
+		layer.forEachBin ( ( bin ) =>
+		{
+			bin.forEachPipeline ( ( pipeline ) =>
+			{
+				pipeline.forEachProjMatrixGroup ( ( pmg ) =>
+				{
+					pmg.forEachStateGroup ( ( sg: StateGroup ) =>
+					{
+						sg.forEachShape ( ( shape: Shape, _index: number, matrix: number ) =>
+						{
+							entries.push ( { shape, topology: pipeline.topology, matrix } );
+						} );
+					} );
+				} );
+			} );
+		} );
+	} );
+	return entries;
+};
+
+/**
+ * Make a geometry with a square of triangles and a line.
+ * @returns {Geometry} The geometry.
+ */
+const makeTrianglesAndLines = () : Geometry =>
+{
+	return new Geometry ( {
+		points: new Float32Array ( [ 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0,   2, 0, 0,   3, 0, 0 ] ),
+		primitives: [
+			new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 0, 1, 2,   0, 2, 3 ] ) } ),
+			new Indexed ( { topology: "line-list", indices: new Uint16Array ( [ 4, 5 ] ) } ),
+		],
+	} );
+};
+
 
 ///////////////////////////////////////////////////////////////////////////////
 //
@@ -110,12 +158,73 @@ export function test ()
 			expect ( a.type ).to.be.equal ( "Visitors.Cull" );
 		} );
 
+		it ( "Should use the topology of a geometry's primitives, even without a state", function ()
+		{
+			const scene = new Group();
+			const lines = new Geometry ( {
+				points: new Float32Array ( [ 0, 0, 0,   1, 0, 0 ] ),
+				primitives: new Indexed ( { topology: "line-list", indices: new Uint16Array ( [ 0, 1 ] ) } ),
+			} );
+			scene.addChild ( lines );
+			const { root } = cullScene ( scene );
+			const entries = getEntries ( root );
+			expect ( entries.length ).to.equal ( 1 );
+			expect ( entries[0].shape ).to.equal ( lines );
+			expect ( entries[0].topology ).to.equal ( "line-list" );
+		} );
+
+		it ( "Should add a geometry with triangles and lines to a pipeline for each, with the same matrix", function ()
+		{
+			const scene = new Group();
+			const transform = new Transform();
+			transform.matrix = moveX ( 2 );
+			const geom = makeTrianglesAndLines();
+			geom.state = SolidColor.makeState();
+			transform.addChild ( geom );
+			scene.addChild ( new Sphere() );
+			scene.addChild ( transform );
+
+			const { root, info } = cullScene ( scene );
+			const entries = getEntries ( root ).filter ( ( entry ) => ( entry.shape === geom ) );
+			expect ( entries.map ( ( entry ) => entry.topology ) ).to.deep.equal ( [ "triangle-list", "line-list" ] );
+			expect ( entries[0].matrix ).to.equal ( entries[1].matrix );
+			expect ( Array.from ( root.getMatrix ( entries[0].matrix ) ) ).to.deep.equal ( moveX ( 2 ) );
+			expect ( info.numPipelines ).to.equal ( 2 );
+		} );
+
+		it ( "Should leave out the primitives that an edge shader can't draw, and warn once", function ()
+		{
+			const warnings: string[] = [];
+			const original = console.warn;
+			console.warn = ( ...args: unknown[] ) => { warnings.push ( args.join ( " " ) ); };
+			try
+			{
+				const scene = new Group();
+				const geom = makeTrianglesAndLines();
+				geom.state = PhongEdges.makeState();
+				scene.addChild ( geom );
+				for ( let i = 0; i < 2; ++i )
+				{
+					const entries = getEntries ( cullScene ( scene ).root );
+					expect ( entries.length ).to.equal ( 1 );
+					expect ( entries[0].topology ).to.equal ( "triangle-list" );
+				}
+			}
+			finally
+			{
+				console.warn = original;
+			}
+			expect ( warnings ).to.deep.equal ( [
+				`Shader ${PhongEdges.instance.type} can't draw a line-list, so those primitives are not drawn`,
+			] );
+		} );
+
 		it ( "Should give the shapes under the same transform one matrix", function ()
 		{
 			const [ a, b, c, d, e ] = [ new Sphere(), new Sphere(), new Sphere(), new Sphere(), new Sphere() ];
 			// a, then b and c under one transform, d under another, then e.
 			const scene = new Group();
-			scene.state = SolidColor.makeState ( { topology: "triangle-list" } );
+			scene.state = SolidColor.makeState();
 			const t1 = new Transform ( moveX ( 1 ) );
 			const t2 = new Transform ( moveX ( 2 ) );
 			t1.addChild ( b );
@@ -150,7 +259,7 @@ export function test ()
 		{
 			const a = new Sphere();
 			const scene = new Group();
-			scene.state = SolidColor.makeState ( { topology: "triangle-list" } );
+			scene.state = SolidColor.makeState();
 			const empty = new Transform ( moveX ( 1 ) );
 			empty.addChild ( new Group() );
 			scene.addChild ( empty );
@@ -165,7 +274,7 @@ export function test ()
 		{
 			const [ a, b ] = [ new Sphere(), new Sphere() ];
 			const scene = new Group();
-			scene.state = SolidColor.makeState ( { topology: "triangle-list" } );
+			scene.state = SolidColor.makeState();
 			const outer = new Transform ( moveX ( 1 ) );
 			const inner = new Transform ( moveX ( 2 ) );
 			inner.addChild ( a );
@@ -183,7 +292,7 @@ export function test ()
 		{
 			const [ a, b, c ] = [ new Sphere(), new Sphere(), new Sphere() ];
 			const scene = new Group();
-			scene.state = SolidColor.makeState ( { topology: "triangle-list" } );
+			scene.state = SolidColor.makeState();
 			const projection = new ProjectionNode ( moveX ( 5 ) );
 			projection.addChild ( b );
 			scene.addChild ( a );
@@ -204,7 +313,7 @@ export function test ()
 			// perspective projection. Nothing is culled without a frustum.
 			const proj = Array.from ( mat4.perspectiveZO ( mat4.create(), 1, 1, 0.5, 100 ) ) as IMatrix44;
 			const projection = new ProjectionNode ( proj );
-			projection.state = SolidColor.makeState ( { topology: "triangle-list" } );
+			projection.state = SolidColor.makeState();
 			projection.state.binSort = "back-to-front";
 			const near = new Sphere ( { center: [ 0, 0, -2 ], radius: 0.5 } );
 			const behind = new Sphere ( { center: [ 0, 0, 3 ], radius: 0.5 } );
@@ -241,7 +350,7 @@ export function test ()
 		{
 			const a = new Sphere();
 			const scene = new Group();
-			scene.state = SolidColor.makeState ( { topology: "triangle-list" } );
+			scene.state = SolidColor.makeState();
 			const t = new Transform ( moveX ( 1 ) );
 			t.addChild ( a );
 			scene.addChild ( t );
@@ -303,7 +412,7 @@ export function test ()
 		const makeScene = () : Group =>
 		{
 			const scene = new Group();
-			scene.state = SolidColor.makeState ( { topology: "triangle-list" } );
+			scene.state = SolidColor.makeState();
 			return scene;
 		};
 

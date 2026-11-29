@@ -22,18 +22,6 @@ import lighting from "./Lighting.wgsl?raw";
 
 
 ///////////////////////////////////////////////////////////////////////////////
-//
-//	Types used below.
-//
-///////////////////////////////////////////////////////////////////////////////
-
-interface IFlatShadingShaderInput
-{
-	topology?: GPUPrimitiveTopology;
-}
-
-
-///////////////////////////////////////////////////////////////////////////////
 /**
  * Class that contains the shader code.
  * @class
@@ -47,15 +35,11 @@ export class FlatShading extends BaseClass
 	/**
 	 * Construct the class.
 	 * @class
-	 * @param {IFlatShadingShaderInput} [input] - The input.
 	 */
-	protected constructor ( input?: Readonly<IFlatShadingShaderInput> )
+	protected constructor()
 	{
-		const topology = input?.topology;
-
 		super ( {
-			code: ( lighting + code ),
-			topology: ( topology ?? "triangle-list" )
+			code: ( lighting + code )
 		} );
 	}
 
@@ -87,17 +71,15 @@ export class FlatShading extends BaseClass
 
 	/**
 	 * Make and return a state object that uses this shader.
-	 * @param {object} input - The input object.
-	 * @param {GPUPrimitiveTopology} input.topology - The primitive topology.
 	 * @returns {State} The state object.
 	 */
-	public static makeState = ( { topology } : { topology: GPUPrimitiveTopology } ) : State =>
+	public static makeState = () : State =>
 	{
 		// Shortcut.
 		const shader = FlatShading.instance;
 
 		// Return the new state.
-		return new State ( { shader, topology } );
+		return new State ( { shader } );
 	}
 
 	/**

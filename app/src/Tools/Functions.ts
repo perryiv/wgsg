@@ -48,7 +48,7 @@ export const buildSceneSphere = ( sphere: Sphere = new Sphere ( [ 0, 0, 0 ], 1 )
 		numSubdivisions: 4,
 	} );
 	{
-		const state = PhongShading.makeState ( { topology: "triangle-list" } );
+		const state = PhongShading.makeState();
 		state.addAttribute ( new ColorAttribute ( [ 0.8, 0.2, 0.2, 1.0 ] ) );
 		state.addAttribute ( new TwoSidedLight ( false ) );
 		node.state = state;
@@ -65,7 +65,7 @@ export const buildSceneSphere = ( sphere: Sphere = new Sphere ( [ 0, 0, 0 ], 1 )
 	const lines = buildTriangleEdges ( node );
 	if ( lines )
 	{
-		const state = SolidColor.makeState ( { topology: "line-list" } );
+		const state = SolidColor.makeState();
 		state.addAttribute ( new ColorAttribute ( [ ...ColorTool.black ] ) );
 		lines.state = state;
 	}
@@ -140,7 +140,7 @@ export const buildSceneFlatSphere = ( sphere: Sphere = new Sphere ( [ 0, 0, 0 ],
 		primitives: sphereNode.primitives,
 	} ) );
 
-	const state = FlatShading.makeState ( { topology: "triangle-list" } );
+	const state = FlatShading.makeState();
 	state.addAttribute ( new ColorAttribute ( [ 0.2, 0.4, 0.8, 1.0 ] ) );
 	state.addAttribute ( new TwoSidedLight ( false ) );
 	node.state = state;
@@ -186,7 +186,7 @@ const makeQuad = ( { origin, size, color, topology } :
 	// Were we given a color?
 	if ( color )
 	{
-		const state = SolidColor.makeState ( { topology } );
+		const state = SolidColor.makeState();
 		state.addAttribute ( new ColorAttribute ( color ) );
 		geom.state = state;
 	}

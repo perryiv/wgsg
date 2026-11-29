@@ -411,6 +411,40 @@ export class Geometry extends Shape
 	}
 
 	/**
+	 * Call the given function once for each topology that the primitives
+	 * have, in the order they first appear. Most geometries have one.
+	 * @param {Function} func - The function to call.
+	 */
+	public forEachTopology ( func: ( topology: GPUPrimitiveTopology ) => void ) : void
+	{
+		const primitives = this.#primitives;
+		if ( !primitives )
+		{
+			return;
+		}
+
+		const count = primitives.length;
+		for ( let i = 0; i < count; ++i )
+		{
+			// Skip it if a primitive list before it has the same topology.
+			const topology = primitives[i].topology;
+			let seen = false;
+			for ( let j = 0; j < i; ++j )
+			{
+				if ( topology === primitives[j].topology )
+				{
+					seen = true;
+					break;
+				}
+			}
+			if ( !seen )
+			{
+				func ( topology );
+			}
+		}
+	}
+
+	/**
 	 * Called when this geometry starts being used. So do its state, arrays,
 	 * and primitives.
 	 */

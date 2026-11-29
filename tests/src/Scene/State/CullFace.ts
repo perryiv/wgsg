@@ -48,19 +48,19 @@ export function test ()
 
 		it ( "Should not cull without the attribute", function ()
 		{
-			const state = new State ( { topology: "line-list" } );
-			expect ( state.pipelineOptions ).to.deep.equal ( { topology: "line-list", cullMode: "none", depthWrite: true } );
+			const state = new State();
+			expect ( state.pipelineOptions ).to.deep.equal ( { cullMode: "none", depthWrite: true } );
 
 			// Attributes that are not part of the pipeline don't change it.
 			state.addAttribute ( new TwoSidedLight ( true ) );
-			expect ( state.pipelineOptions ).to.deep.equal ( { topology: "line-list", cullMode: "none", depthWrite: true } );
+			expect ( state.pipelineOptions ).to.deep.equal ( { cullMode: "none", depthWrite: true } );
 		} );
 
 		it ( "Should put the cull mode in the state's pipeline options", function ()
 		{
 			const state = new State();
 			state.addAttribute ( new CullFace() );
-			expect ( state.pipelineOptions ).to.deep.equal ( { topology: "triangle-list", cullMode: "back", depthWrite: true } );
+			expect ( state.pipelineOptions ).to.deep.equal ( { cullMode: "back", depthWrite: true } );
 			expect ( state.name ).to.include ( "CullFace back" );
 		} );
 
@@ -70,7 +70,7 @@ export function test ()
 			const bin = new Bin();
 			const make = ( mode: ( GPUCullMode | null ) ) : State =>
 			{
-				const state = FlatShading.makeState ( { topology: "triangle-list" } );
+				const state = FlatShading.makeState();
 				if ( mode )
 				{
 					state.addAttribute ( new CullFace ( mode ) );
@@ -78,15 +78,15 @@ export function test ()
 				return state;
 			};
 
-			const none = bin.getPipeline ( info, make ( null ) );
-			const back = bin.getPipeline ( info, make ( "back" ) );
+			const none = bin.getPipeline ( info, make ( null ), "triangle-list" );
+			const back = bin.getPipeline ( info, make ( "back" ), "triangle-list" );
 			expect ( back ).not.to.equal ( none );
 			expect ( none.options ).to.deep.equal ( { topology: "triangle-list", cullMode: "none", depthWrite: true } );
 			expect ( back.options ).to.deep.equal ( { topology: "triangle-list", cullMode: "back", depthWrite: true } );
 
 			// The same options share a pipeline, and "none" is the same as no attribute.
-			expect ( bin.getPipeline ( info, make ( "back" ) ) ).to.equal ( back );
-			expect ( bin.getPipeline ( info, make ( "none" ) ) ).to.equal ( none );
+			expect ( bin.getPipeline ( info, make ( "back" ), "triangle-list" ) ).to.equal ( back );
+			expect ( bin.getPipeline ( info, make ( "none" ), "triangle-list" ) ).to.equal ( none );
 			expect ( bin.numPipelines ).to.equal ( 2 );
 			expect ( info.numPipelines ).to.equal ( 2 );
 		} );

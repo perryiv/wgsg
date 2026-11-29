@@ -19,7 +19,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Attribute as BaseClass, IAttributeApplyInput } from "../Attribute";
-import type { IPipelineOptions } from "../../../Shaders";
+import type { IStatePipelineOptions } from "../../../Shaders";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -106,9 +106,9 @@ export class CullFace extends BaseClass
 
 	/**
 	 * Set the cull mode in the pipeline options.
-	 * @param {IPipelineOptions} options - The pipeline options to change.
+	 * @param {IStatePipelineOptions} options - The pipeline options to change.
 	 */
-	public override configurePipeline ( options: IPipelineOptions ) : void
+	public override configurePipeline ( options: IStatePipelineOptions ) : void
 	{
 		options.cullMode = this.mode;
 	}

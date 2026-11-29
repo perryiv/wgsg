@@ -175,7 +175,7 @@ export const buildBox = ( input?: IBoxBuilderInput ) : Geometry =>
 	// Were we given a color?
 	if ( input?.color )
 	{
-		const state = SolidColor.makeState ( { topology } );
+		const state = SolidColor.makeState();
 		state.addAttribute ( new ColorAttribute ( input.color ) );
 		geom.state = state;
 	}
@@ -294,7 +294,7 @@ class BuildBoxes extends BaseClass
 
 			// Add a state. It's white, because the colors of the vertices
 			// multiply it, and they are the colors of the boxes.
-			const state = SolidColor.makeState ( { topology: "line-list" } );
+			const state = SolidColor.makeState();
 			state.addAttribute ( new ColorAttribute ( [ ...ColorTool.white ] ) );
 			geom.state = state;
 

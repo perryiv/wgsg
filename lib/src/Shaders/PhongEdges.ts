@@ -21,18 +21,6 @@ import code from "./PhongEdges.wgsl?raw";
 
 
 ///////////////////////////////////////////////////////////////////////////////
-//
-//	Types used below.
-//
-///////////////////////////////////////////////////////////////////////////////
-
-interface IPhongEdgesShaderInput
-{
-	topology?: GPUPrimitiveTopology;
-}
-
-
-///////////////////////////////////////////////////////////////////////////////
 /**
  * Class that contains the shader code.
  * @class
@@ -46,15 +34,11 @@ export class PhongEdges extends BaseClass
 	/**
 	 * Construct the class.
 	 * @class
-	 * @param {IPhongEdgesShaderInput} [input] - The input.
 	 */
-	protected constructor ( input?: Readonly<IPhongEdgesShaderInput> )
+	protected constructor()
 	{
-		const topology = input?.topology;
-
 		super ( {
-			code: ( lighting + common + code ),
-			topology: ( topology ?? "triangle-list" )
+			code: ( lighting + common + code )
 		} );
 	}
 
@@ -89,16 +73,14 @@ export class PhongEdges extends BaseClass
 
 	/**
 	 * Make and return a state object that uses this shader.
-	 * @param {object} input - The input object.
-	 * @param {GPUPrimitiveTopology} input.topology - The primitive topology.
 	 * @returns {State} The state object.
 	 */
-	public static makeState = ( { topology } : { topology: GPUPrimitiveTopology } ) : State =>
+	public static makeState = () : State =>
 	{
 		// Shortcut.
 		const shader = PhongEdges.instance;
 
 		// Return the new state.
-		return new State ( { shader, topology } );
+		return new State ( { shader } );
 	}
 }

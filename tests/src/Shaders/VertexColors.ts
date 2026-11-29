@@ -69,7 +69,7 @@ const WHITE: IVector4 = [ 1, 1, 1, 1 ];
  */
 const makeMaterialState = ( shader: IShaderClass, diffuse: IVector4 ) : State =>
 {
-	const state = shader.makeState ( { topology: "triangle-list" } );
+	const state = shader.makeState();
 	state.addAttribute ( new Material ( { diffuse, ambient: BLACK } ) );
 	return state;
 };
@@ -141,7 +141,7 @@ export function test ()
 		{
 			// Only the ambient light, which is 0.1, on a white ambient color,
 			// and a white vertex color on the left and red on the right.
-			const state = FlatShading.makeState ( { topology: "triangle-list" } );
+			const state = FlatShading.makeState();
 			state.addAttribute ( new Material ( { ambient: WHITE, diffuse: BLACK } ) );
 			const scene = new Group();
 			scene.addChild ( makeSquare ( [ -0.5, 0, 0 ], state, [ WHITE, WHITE, WHITE, WHITE ] ) );

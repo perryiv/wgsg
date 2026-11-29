@@ -46,7 +46,7 @@ export const BACKGROUND: IVector4 = [ 0, 0, 1, 1 ];
 // A shader class, which makes states.
 export interface IShaderClass
 {
-	makeState: ( input: { topology: GPUPrimitiveTopology } ) => State;
+	makeState: () => State;
 }
 
 
@@ -94,7 +94,7 @@ export const makeSquare = ( center: IVector3, state: State, colors: ( IVector4[]
 
 export const makeColorState = ( shader: IShaderClass, color: IVector4 ) : State =>
 {
-	const state = shader.makeState ( { topology: "triangle-list" } );
+	const state = shader.makeState();
 	state.addAttribute ( new ColorAttribute ( color ) );
 	return state;
 };

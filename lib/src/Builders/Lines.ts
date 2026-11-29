@@ -73,7 +73,7 @@ export const buildLine = ( { line, color }: { line: Readonly<Line>, color?: IVec
 	// Were we given a color?
 	if ( color )
 	{
-		const state = SolidColor.makeState ( { topology } );
+		const state = SolidColor.makeState();
 		state.addAttribute ( new ColorAttribute ( color ) );
 		geom.state = state;
 	}
@@ -303,7 +303,7 @@ class BuildEdges extends BaseClass
 		const edges = buildTriangleEdges ( geom );
 		if ( edges )
 		{
-			const state = SolidColor.makeState ( { topology: "line-list" } );
+			const state = SolidColor.makeState();
 			state.addAttribute ( new ColorAttribute ( [ ...ColorTool.black ] ) );
 			edges.state = state;
 			this.current.addChild ( edges );

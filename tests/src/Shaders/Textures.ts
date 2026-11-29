@@ -66,7 +66,7 @@ const TWICE = [ 0, 2,   2, 2,   2, 0,   0, 0 ];
  */
 const makeState = ( shader: IShaderClass, texture: Texture, diffuse: IVector4 = WHITE ) : State =>
 {
-	const state = shader.makeState ( { topology: "triangle-list" } );
+	const state = shader.makeState();
 	state.addAttribute ( new Material ( { diffuse, ambient: BLACK } ) );
 	state.addAttribute ( new TextureSet ( { diffuse: texture } ) );
 	return state;
@@ -201,7 +201,7 @@ export function test ()
 			] );
 			for ( const shader of [ FlatShading, PhongShading, SolidColor, FlatEdges, PhongEdges ] )
 			{
-				const state = shader.makeState ( { topology: "triangle-list" } );
+				const state = shader.makeState();
 				state.addAttribute ( new Material ( { diffuse: WHITE, ambient: BLACK, alphaMask: true, alphaCutoff: 0.5 } ) );
 				state.addAttribute ( new TextureSet ( { diffuse: new Texture ( { image: { width: 2, height: 2, data }, magFilter: "nearest" } ) } ) );
 				const scene = new Group();
@@ -223,7 +223,7 @@ export function test ()
 			// multiplies, so the shape shows the checker, even facing away.
 			for ( const shader of [ FlatShading, PhongShading, FlatEdges, PhongEdges ] )
 			{
-				const state = shader.makeState ( { topology: "triangle-list" } );
+				const state = shader.makeState();
 				state.addAttribute ( new Material ( { diffuse: BLACK, ambient: BLACK, emission: WHITE } ) );
 				const emissive = new Texture ( { image: { width: 2, height: 2, data: CHECKER }, magFilter: "nearest" } );
 				state.addAttribute ( new TextureSet ( { emissive } ) );
