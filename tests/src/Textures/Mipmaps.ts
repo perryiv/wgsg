@@ -74,7 +74,7 @@ const readLevel = async ( texture: Texture, level: number ) : Promise < number[]
  */
 const drawFar = async ( input: ITextureInput ) : Promise < number[] > =>
 {
-	const state = SolidColor.makeState ( { topology: "triangle-list" } );
+	const state = SolidColor.makeState();
 	state.addAttribute ( new Material ( { diffuse: [ 1, 1, 1, 1 ] } ) );
 	state.addAttribute ( new TextureSet ( { diffuse: new Texture ( input ) } ) );
 	const n = 64;

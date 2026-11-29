@@ -54,7 +54,7 @@ const DEFAULT_ALPHA = 0.5;
 
 ///////////////////////////////////////////////////////////////////////////////
 /**
- * Make a state like the given one: the same shader, topology, layer, apply
+ * Make a state like the given one: the same shader, layer, apply
  * and reset functions, and attributes. The attributes are shared, not
  * copied, so changing one, like the color, changes both states. The name is
  * not copied, so it's made from the shader and attributes, and the bin is
@@ -66,8 +66,8 @@ const DEFAULT_ALPHA = 0.5;
 
 const copyState = ( state: State ) : State =>
 {
-	const { shader, topology, layer, apply, reset } = state;
-	const answer = new State ( { shader: ( shader ?? undefined ), topology, layer, apply, reset } );
+	const { shader, layer, apply, reset } = state;
+	const answer = new State ( { shader: ( shader ?? undefined ), layer, apply, reset } );
 	for ( const [ , attribute ] of state.attributes )
 	{
 		answer.addAttribute ( attribute );
@@ -79,7 +79,7 @@ const copyState = ( state: State ) : State =>
 ///////////////////////////////////////////////////////////////////////////////
 /**
  * Make a state for a geometry that has none: Phong shading if it has
- * normals, flat shading if not, with the topology of its first primitives,
+ * normals, flat shading if not,
  * and gray with the given alpha.
  * @param {Geometry} geometry - The geometry.
  * @param {number} alpha - The alpha of the color.
@@ -89,9 +89,8 @@ const copyState = ( state: State ) : State =>
 
 const makeState = ( geometry: Geometry, alpha: number ) : State =>
 {
-	const topology = ( geometry.primitives?.[0]?.topology ?? "triangle-list" );
 	const shader = ( geometry.normals ? PhongShading : FlatShading );
-	const state = shader.makeState ( { topology } );
+	const state = shader.makeState();
 	const gray = ColorTool.gray;
 	const color: IVector4 = [ gray[0], gray[1], gray[2], alpha ];
 	state.addAttribute ( new ColorAttribute ( color ) );
@@ -111,7 +110,7 @@ const makeState = ( geometry: Geometry, alpha: number ) : State =>
  * The states for the two groups come from, in this order:
  * - The given states. If the geometry has a state, it's removed.
  * - Copies of the geometry's state, which is then removed. Its shader,
- *   topology, layer, apply and reset functions, and attributes (shared, not
+ *   layer, apply and reset functions, and attributes (shared, not
  *   copied) are used. Its color is kept as it is, so it should have an alpha
  *   below one.
  * - New states, with Phong shading if the geometry has normals and flat

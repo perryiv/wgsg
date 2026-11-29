@@ -119,7 +119,7 @@ export function test ()
 			const red: IVector4 = [ 1, 0, 0, 1 ];
 
 			// A state that sets the color (the diffuse color) and two-sided lighting.
-			const state1 = FlatShading.makeState ( { topology: "triangle-list" } );
+			const state1 = FlatShading.makeState();
 			state1.addAttribute ( new ColorAttribute ( red ) );
 			state1.addAttribute ( new TwoSidedLight ( true ) );
 			const input1 = { state: state1, shader, projMatrix: matrix };
@@ -129,7 +129,7 @@ export function test ()
 			state1.doReset ( input1 );
 
 			// The next state sets neither, so it gets the defaults.
-			const state2 = FlatShading.makeState ( { topology: "triangle-list" } );
+			const state2 = FlatShading.makeState();
 			state2.doApply ( { state: state2, shader, projMatrix: matrix } );
 			expect ( shader.diffuse ).to.deep.equal ( [ 0.8, 0.8, 0.8, 1 ] );
 			expect ( shader.twoSidedLight ).to.be.false;
@@ -141,7 +141,7 @@ export function test ()
 			const matrix = [ ...IDENTITY_MATRIX ] as IMatrix44;
 			const red: IVector4 = [ 1, 0, 0, 1 ];
 
-			const state = SolidColor.makeState ( { topology: "triangle-list" } );
+			const state = SolidColor.makeState();
 			state.addAttribute ( new ColorAttribute ( red ) );
 			state.reset = () =>
 			{

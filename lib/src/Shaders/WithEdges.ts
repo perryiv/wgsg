@@ -160,6 +160,17 @@ export abstract class WithEdges extends BaseClass
 	// This shader pulls the vertices from storage buffers.
 	public override readonly pullsVertices: boolean = true;
 
+	/**
+	 * This shader reads the corners of each triangle, so it only draws
+	 * triangle lists.
+	 * @param {GPUPrimitiveTopology} topology - The topology.
+	 * @returns {boolean} True if it's a triangle list.
+	 */
+	public override supportsTopology ( topology: GPUPrimitiveTopology ) : boolean
+	{
+		return ( "triangle-list" === topology );
+	}
+
 	// Does the shader read the normal vectors?
 	protected abstract readonly usesNormals: boolean;
 

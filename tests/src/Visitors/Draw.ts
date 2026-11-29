@@ -15,11 +15,12 @@
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
 import { FlatShading } from "../../../lib/src/Shaders/FlatShading";
+import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
 import { getPixel, makeTexture, readPixels, toPixel, type IPixels } from "../Helpers/Pixels";
 import { loseDevice } from "../Helpers/DeviceLoss";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
 import { makeRenderGraphInfo, Root } from "../../../lib/src/Render";
-import { TRANSPARENT_BIN } from "../../../lib/src/Tools/Constants";
+import { DEFAULT_DIFFUSE, TRANSPARENT_BIN } from "../../../lib/src/Tools/Constants";
 import type { IVector3, IVector4 } from "../../../lib/src/Types";
 import {
 	ColorAttribute,
@@ -50,6 +51,10 @@ const BLUE: IVector4 = [ 0, 0, 1, 1 ];
 const RED: IVector4 = [ 1, 0, 0, 1 ];
 const GREEN: IVector4 = [ 0, 1, 0, 1 ];
 const YELLOW: IVector4 = [ 1, 1, 0, 1 ];
+
+// The y of the center of the row of pixels 8 from the top, for lines one
+// pixel wide.
+const LINE_Y = ( 1 - ( 8.5 * 2 / SIZE ) );
 
 // The ambient light (0.1) times the default ambient color (0.2), as a pixel
 // value. It's added to every lit color, so black is [ A, A, A ].
@@ -134,7 +139,7 @@ const expectPixel = ( pixel: number[], expected: number[] ) : void =>
  */
 const makeTransparentState = ( color: IVector4, depthWrite: boolean ) : State =>
 {
-	const state = FlatShading.makeState ( { topology: "triangle-list" } );
+	const state = FlatShading.makeState();
 	state.addAttribute ( new ColorAttribute ( color ) );
 	state.addAttribute ( new Depth ( { write: depthWrite } ) );
 	state.bin = TRANSPARENT_BIN;
@@ -163,14 +168,14 @@ const buildResetScene = () : Group =>
 	const scene = new Group();
 
 	// Drawn first. The render graph keeps the states in the order it finds them.
-	const first = FlatShading.makeState ( { topology: "triangle-list" } );
+	const first = FlatShading.makeState();
 	first.name = "First state, red and two-sided";
 	first.addAttribute ( new ColorAttribute ( RED ) );
 	first.addAttribute ( new TwoSidedLight ( true ) );
 	scene.addChild ( makeSquare ( [ -0.5, 0, 0.5 ], true, first ) );
 
 	// Drawn second, with the shader's defaults.
-	const second = FlatShading.makeState ( { topology: "triangle-list" } );
+	const second = FlatShading.makeState();
 	second.name = "Second state, with no attributes";
 	scene.addChild ( makeSquare ( [ 0.5, 0.5, 0.5 ], true, second ) );
 	scene.addChild ( makeSquare ( [ 0.5, -0.5, 0.5 ], false, second ) );
@@ -217,7 +222,7 @@ export function test ()
 			// Makes a square in front of the camera, with its own color and layer.
 			const square = ( center: IVector3, color: IVector4, layer: number ) : Geometry =>
 			{
-				const state = FlatShading.makeState ( { topology: "triangle-list" } );
+				const state = FlatShading.makeState();
 				state.addAttribute ( new ColorAttribute ( color ) );
 				state.layer = layer;
 				return makeSquare ( center, true, state );
@@ -256,7 +261,7 @@ export function test ()
 				const scene = new Group();
 				scene.addChild ( makeSquare ( [ -0.2, 0, 0.3 ], true, makeTransparentState ( [ 1, 0, 0, 0.5 ], depthWrite ) ) );
 				scene.addChild ( makeSquare ( [ 0.2, 0, 0.6 ], true, makeTransparentState ( [ 0, 1, 0, 0.5 ], depthWrite ) ) );
-				const opaque = FlatShading.makeState ( { topology: "triangle-list" } );
+				const opaque = FlatShading.makeState();
 				opaque.addAttribute ( new ColorAttribute ( YELLOW ) );
 				scene.addChild ( makeSquare ( [ 0.6, 0, 0.1 ], true, opaque ) );
 				return scene;
@@ -299,7 +304,7 @@ export function test ()
 			// The back faces are green and the front faces are red.
 			const makeState = ( color: IVector4 ) : State =>
 			{
-				const state = FlatShading.makeState ( { topology: "triangle-list" } );
+				const state = FlatShading.makeState();
 				state.addAttribute ( new ColorAttribute ( color ) );
 				return state;
 			};
@@ -412,7 +417,7 @@ export function test ()
 		it ( "Should draw each object with its own matrix", async function ()
 		{
 			// One square, under two transforms that move it left and right.
-			const state = FlatShading.makeState ( { topology: "triangle-list" } );
+			const state = FlatShading.makeState();
 			state.addAttribute ( new ColorAttribute ( RED ) );
 			const square = makeSquare ( [ 0, 0, 0.5 ], true, state );
 			const scene = new Group();
@@ -429,6 +434,69 @@ export function test ()
 
 			// Between them, and where the square was before it moved, is the background.
 			expectPixel ( pixelAt ( pixels, 0, 0 ), [ 0, 0, 255, 255 ] );
+		} );
+
+		it ( "Should draw lines without a state as lines", async function ()
+		{
+			// A line through the centers of a row of pixels, with no state, so
+			// the cull visitor's default state is used.
+			const y = LINE_Y;
+			const lines = new Geometry ( {
+				points: new Float32Array ( [ -0.9, y, 0.5,   0.9, y, 0.5 ] ),
+				primitives: new Indexed ( { topology: "line-list", indices: new Uint16Array ( [ 0, 1 ] ) } ),
+			} );
+			const scene = new Group();
+			scene.addChild ( lines );
+
+			// Other tests set the shader's color without a state, so put back
+			// its defaults, which the default state uses.
+			SolidColor.instance.reset();
+
+			const pixels = await drawScene ( scene );
+			const gray = toPixel ( DEFAULT_DIFFUSE[0] );
+			expectPixel ( pixelAt ( pixels, 0, y ), [ gray, gray, gray, 255 ] );
+			expectPixel ( pixelAt ( pixels, 0, 0 ), [ 0, 0, 255, 255 ] );
+		} );
+
+		it ( "Should draw a geometry's triangles and lines, with its matrix for both", async function ()
+		{
+			// A square of triangles on the left, and on the right, the top and
+			// bottom of a quad and its diagonal as lines, after the transform
+			// moves them right by 0.5. Read as triangles, the line indices would
+			// fill the quad. The lines go through the centers of rows of pixels.
+			const top = LINE_Y;
+			const bottom = -0.40625; // The center of the row 22 from the top.
+			const geom = new Geometry ( {
+				points: new Float32Array ( [
+					-1.4, -0.3, 0.5,   -0.6, -0.3, 0.5,   -0.6, 0.3, 0.5,   -1.4, 0.3, 0.5,
+					-0.4, bottom, 0.5,   0.4, bottom, 0.5,   0.4, top, 0.5,   -0.4, top, 0.5 ] ),
+				primitives: [
+					new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 0, 1, 2,   0, 2, 3 ] ) } ),
+					new Indexed ( { topology: "line-list", indices: new Uint16Array ( [ 4, 5,   6, 7,   4, 6 ] ) } ),
+				],
+			} );
+			const state = SolidColor.makeState();
+			state.addAttribute ( new ColorAttribute ( RED ) );
+			geom.state = state;
+			const transform = new Transform ( [ 1, 0, 0, 0,   0, 1, 0, 0,   0, 0, 1, 0,   0.5, 0, 0, 1 ] );
+			transform.addChild ( geom );
+			const scene = new Group();
+			scene.addChild ( transform );
+
+			const pixels = await drawScene ( scene );
+			const red = [ 255, 0, 0, 255 ];
+			const background = [ 0, 0, 255, 255 ];
+
+			// The square and the lines, where the transform moved them.
+			expectPixel ( pixelAt ( pixels, -0.5, 0 ), red );
+			expectPixel ( pixelAt ( pixels, 0.5, top ), red );
+			expectPixel ( pixelAt ( pixels, 0.5, bottom ), red );
+
+			// Inside the quad, away from the diagonal, isn't filled.
+			expectPixel ( pixelAt ( pixels, 0.7, -0.2 ), background );
+
+			// Where the lines would be without the transform.
+			expectPixel ( pixelAt ( pixels, 0, top ), background );
 		} );
 
 		it ( "Should keep the light direction when the shader resets", function ()

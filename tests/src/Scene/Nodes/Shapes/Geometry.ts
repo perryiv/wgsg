@@ -207,5 +207,41 @@ export function test ()
 				} );
 			} );
 		} );
+
+		describe ( "Topologies", function ()
+		{
+			const topologies = ( geom: Geometry ) : GPUPrimitiveTopology[] =>
+			{
+				const answer: GPUPrimitiveTopology[] = [];
+				geom.forEachTopology ( ( topology ) => { answer.push ( topology ); } );
+				return answer;
+			};
+
+			it ( "Should have none without primitives", function ()
+			{
+				expect ( topologies ( new Geometry ( { points: POINTS } ) ) ).to.deep.equal ( [] );
+			} );
+
+			it ( "Should have the topology of its one primitive list", function ()
+			{
+				const geom = makeGeometry ( new Arrays ( { topology: "point-list", first: 0, count: 3 } ) );
+				expect ( topologies ( geom ) ).to.deep.equal ( [ "point-list" ] );
+			} );
+
+			it ( "Should have each topology once, in the order they first appear", function ()
+			{
+				const geom = new Geometry ( {
+					points: POINTS,
+					primitives: [
+						new Indexed ( { topology: "line-list", indices: [ 0, 1 ] } ),
+						new Indexed ( { topology: "triangle-list", indices: [ 0, 1, 2 ] } ),
+						new Arrays ( { topology: "line-list", first: 1, count: 2 } ),
+						new Arrays ( { topology: "point-list", first: 0, count: 3 } ),
+						new Indexed ( { topology: "triangle-list", indices: [ 2, 1, 0 ] } ),
+					],
+				} );
+				expect ( topologies ( geom ) ).to.deep.equal ( [ "line-list", "triangle-list", "point-list" ] );
+			} );
+		} );
 	} );
 };

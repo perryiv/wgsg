@@ -251,10 +251,9 @@ export class MeshBuilder
 	 */
 	protected makeState ( color: Readonly<IVector4> ) : State
 	{
-		const topology = "triangle-list";
 		const state = ( this.#hasNormals ?
-			PhongShading.makeState ( { topology } ) :
-			FlatShading.makeState ( { topology } ) );
+			PhongShading.makeState() :
+			FlatShading.makeState() );
 		state.addAttribute ( new ColorAttribute ( color ) );
 		state.addAttribute ( new TwoSidedLight ( true ) );
 		return state;

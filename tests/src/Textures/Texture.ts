@@ -211,7 +211,7 @@ export function test ()
 		it ( "Should release the GPU texture when no shape uses it", function ()
 		{
 			const texture = new Texture ( { image: makeImage ( 4, 4 ) } );
-			const state = FlatShading.makeState ( { topology: "triangle-list" } );
+			const state = FlatShading.makeState();
 			state.addAttribute ( new TextureSet ( { diffuse: texture } ) );
 			const root = new Group();
 			root.ref();
@@ -231,7 +231,7 @@ export function test ()
 			const b = new Texture ( { image: makeImage ( 1, 1 ) } );
 			const makeState = ( texture: Texture ) : State =>
 			{
-				const state = FlatShading.makeState ( { topology: "triangle-list" } );
+				const state = FlatShading.makeState();
 				state.addAttribute ( new TextureSet ( { diffuse: texture } ) );
 				return state;
 			};
@@ -248,7 +248,7 @@ export function test ()
 		it ( "Should give the shader its texture, and the shader should forget it when it resets", function ()
 		{
 			const texture = new Texture ( { image: makeImage ( 1, 1 ) } );
-			const state = FlatShading.makeState ( { topology: "triangle-list" } );
+			const state = FlatShading.makeState();
 			state.addAttribute ( new TextureSet ( { diffuse: texture } ) );
 			const shader = FlatShading.instance;
 			const input = { state, shader, projMatrix: [ ...IDENTITY_MATRIX ] as IMatrix44 };
@@ -259,7 +259,7 @@ export function test ()
 			expect ( shader.diffuseTexture ).to.be.null;
 
 			// The same for the emissive texture.
-			const glowing = FlatShading.makeState ( { topology: "triangle-list" } );
+			const glowing = FlatShading.makeState();
 			glowing.addAttribute ( new TextureSet ( { emissive: texture } ) );
 			const glowingInput = { state: glowing, shader, projMatrix: [ ...IDENTITY_MATRIX ] as IMatrix44 };
 			glowing.doApply ( glowingInput );

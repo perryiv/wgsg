@@ -97,7 +97,7 @@ export const buildGrid = ( input: IGridBuilderInput ) : Geometry =>
 	// Were we given a color?
 	if ( input?.color )
 	{
-		const state = SolidColor.makeState ( { topology } );
+		const state = SolidColor.makeState();
 		state.addAttribute ( new ColorAttribute ( input.color ) );
 		geom.state = state;
 	}

@@ -1070,8 +1070,7 @@ export class Builder
 		const emission = this.getEmission ( index );
 
 		// Make the state.
-		const topology = "triangle-list";
-		const state = ( hasNormals ? PhongShading.makeState ( { topology } ) : FlatShading.makeState ( { topology } ) );
+		const state = ( hasNormals ? PhongShading.makeState() : FlatShading.makeState() );
 		const { specular, shininess } = this.getSpecularOf ( material, index, color );
 		state.addAttribute ( new Material ( {
 			ambient: color,

@@ -18,7 +18,7 @@ import { DEVELOPER_BUILD } from "../../Tools/Environment";
 import { Material } from "./Attributes/Material";
 import { Base as BaseClass, replaceReference } from "../../Base";
 import { IMatrix44 } from "../../Types";
-import { ShaderBase, type IPipelineOptions } from "../../Shaders";
+import { ShaderBase, type IStatePipelineOptions } from "../../Shaders";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -35,6 +35,7 @@ export interface IStateApplyInput
 }
 
 export type IStateResetInput = IStateApplyInput;
+
 // How a bin sorts its shapes by depth when they're drawn:
 // - null: not sorted by depth, but grouped by pipeline and then by state,
 //   so that the GPU switches as little as possible. This is the default.
@@ -56,7 +57,6 @@ export interface IStateConstructorInput
 	bin?: number;
 	binSort?: ( IBinSort | null );
 	shader?: ShaderBase;
-	topology?: GPUPrimitiveTopology;
 	apply?: IStateApplyFunction;
 	reset?: IStateResetFunction;
 }
@@ -114,7 +114,6 @@ export class State extends BaseClass
 	#bin = 0;
 	#binSort: ( IBinSort | null ) = null;
 	#shader: ( ShaderBase | null ) = null;
-	#topology: GPUPrimitiveTopology = "triangle-list";
 	#apply: IStateApplyFunction = defaultApplyFunction;
 	#reset: IStateResetFunction = defaultResetFunction;
 	#attributes: IStateAttributes = new Map();
@@ -128,7 +127,7 @@ export class State extends BaseClass
 	{
 		super();
 
-		const { name, layer, bin, binSort, shader, topology, apply, reset } = ( input ?? {} );
+		const { name, layer, bin, binSort, shader, apply, reset } = ( input ?? {} );
 
 		if ( name )
 		{
@@ -156,11 +155,6 @@ export class State extends BaseClass
 		if ( shader )
 		{
 			this.#shader = shader;
-		}
-
-		if ( topology )
-		{
-			this.#topology = topology;
 		}
 
 		if ( apply )
@@ -432,33 +426,15 @@ export class State extends BaseClass
 	}
 
 	/**
-	 * Get the topology.
-	 * @returns {GPUPrimitiveTopology} The topology.
-	 */
-	public get topology () : GPUPrimitiveTopology
-	{
-		return this.#topology;
-	}
-
-	/**
-	 * Set the topology.
-	 * @param {GPUPrimitiveTopology} topology - The new topology.
-	 */
-	public set topology ( topology: GPUPrimitiveTopology )
-	{
-		this.#topology = topology;
-	}
-
-	/**
 	 * Get the options that the GPU pipeline is made with. They start with
-	 * the topology and no face culling, and then each attribute can change
-	 * them. States with the same shader and options share a pipeline.
-	 * @returns {IPipelineOptions} The pipeline options.
+	 * no face culling, and then each attribute can change them. The
+	 * topology isn't one of them, because it comes from the geometry.
+	 * States with the same shader and options share a pipeline.
+	 * @returns {IStatePipelineOptions} The pipeline options.
 	 */
-	public get pipelineOptions () : IPipelineOptions
+	public get pipelineOptions () : IStatePipelineOptions
 	{
-		const options: IPipelineOptions = {
-			topology: this.topology,
+		const options: IStatePipelineOptions = {
 			cullMode: "none",
 			depthWrite: true,
 		};
@@ -510,7 +486,6 @@ export class State extends BaseClass
 			bin: this.bin,
 			binSort: this.binSort,
 			shader: ( shader ? shader.type : null ),
-			topology: this.topology,
 			attributes
 		};
 	}

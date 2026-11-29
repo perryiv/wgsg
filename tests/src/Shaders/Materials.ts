@@ -72,7 +72,7 @@ const C = toPixel ( 0.04 * 17 );
  */
 const drawMaterial = async ( shader: IShaderClass, values: IMaterialInput, normal: IVector3 = TOWARDS, twoSided = false ) : Promise < number[] > =>
 {
-	const state = shader.makeState ( { topology: "triangle-list" } );
+	const state = shader.makeState();
 	state.addAttribute ( new Material ( { ambient: BLACK, diffuse: BLACK, ...values } ) );
 	if ( twoSided )
 	{

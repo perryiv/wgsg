@@ -28,6 +28,7 @@ import {
 	State,
 	type IBinSort,
 } from "../../../lib/src/Scene";
+import { SolidColor } from "../../../lib/src/Shaders";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -110,6 +111,25 @@ export function test ()
 			const shapes = [ [ "a", 0.5 ], [ "behind1", -Infinity ], [ "b", 0.7 ], [ "behind2", -Infinity ] ] as const;
 			expect ( getOrder ( "back-to-front", shapes ) ).to.deep.equal ( [ "b", "a", "behind1", "behind2" ] );
 			expect ( getOrder ( "front-to-back", shapes ) ).to.deep.equal ( [ "behind1", "behind2", "a", "b" ] );
+		} );
+
+		it ( "Should make a pipeline for each topology, which the state doesn't decide", function ()
+		{
+			const info = makeRenderGraphInfo();
+			const bin = new Bin();
+			const state = SolidColor.makeState();
+			expect ( state.pipelineOptions ).not.to.have.property ( "topology" );
+
+			const triangles = bin.getPipeline ( info, state, "triangle-list" );
+			const lines = bin.getPipeline ( info, state, "line-list" );
+			expect ( lines ).not.to.equal ( triangles );
+			expect ( triangles.topology ).to.equal ( "triangle-list" );
+			expect ( lines.topology ).to.equal ( "line-list" );
+
+			// The same topology shares a pipeline.
+			expect ( bin.getPipeline ( info, state, "line-list" ) ).to.equal ( lines );
+			expect ( bin.numPipelines ).to.equal ( 2 );
+			expect ( info.numPipelines ).to.equal ( 2 );
 		} );
 
 		it ( "Should let the first state decide the sort of a layer's bin, and warn once when another disagrees", function ()

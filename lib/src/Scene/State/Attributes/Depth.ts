@@ -26,7 +26,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Attribute as BaseClass, IAttributeApplyInput } from "../Attribute";
-import type { IPipelineOptions } from "../../../Shaders";
+import type { IStatePipelineOptions } from "../../../Shaders";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -127,9 +127,9 @@ export class Depth extends BaseClass
 
 	/**
 	 * Set depth writing in the pipeline options.
-	 * @param {IPipelineOptions} options - The pipeline options to change.
+	 * @param {IStatePipelineOptions} options - The pipeline options to change.
 	 */
-	public override configurePipeline ( options: IPipelineOptions ) : void
+	public override configurePipeline ( options: IStatePipelineOptions ) : void
 	{
 		options.depthWrite = this.write;
 	}

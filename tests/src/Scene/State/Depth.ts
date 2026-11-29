@@ -52,15 +52,15 @@ export function test ()
 		it ( "Should put depth writing in the state's pipeline options", function ()
 		{
 			const state = new State();
-			expect ( state.pipelineOptions ).to.deep.equal ( { topology: "triangle-list", cullMode: "none", depthWrite: true } );
+			expect ( state.pipelineOptions ).to.deep.equal ( { cullMode: "none", depthWrite: true } );
 
 			state.addAttribute ( new Depth ( { write: false } ) );
-			expect ( state.pipelineOptions ).to.deep.equal ( { topology: "triangle-list", cullMode: "none", depthWrite: false } );
+			expect ( state.pipelineOptions ).to.deep.equal ( { cullMode: "none", depthWrite: false } );
 			expect ( state.name ).to.include ( "Depth no-write" );
 
 			// It works with the other pipeline attributes.
 			state.addAttribute ( new CullFace() );
-			expect ( state.pipelineOptions ).to.deep.equal ( { topology: "triangle-list", cullMode: "back", depthWrite: false } );
+			expect ( state.pipelineOptions ).to.deep.equal ( { cullMode: "back", depthWrite: false } );
 		} );
 
 		it ( "Should make a different pipeline key with and without depth writing", function ()
@@ -76,7 +76,7 @@ export function test ()
 			const bin = new Bin();
 			const make = ( write: ( boolean | null ) ) : State =>
 			{
-				const state = FlatShading.makeState ( { topology: "triangle-list" } );
+				const state = FlatShading.makeState();
 				if ( null !== write )
 				{
 					state.addAttribute ( new Depth ( { write } ) );
@@ -84,15 +84,15 @@ export function test ()
 				return state;
 			};
 
-			const writes = bin.getPipeline ( info, make ( null ) );
-			const noWrites = bin.getPipeline ( info, make ( false ) );
+			const writes = bin.getPipeline ( info, make ( null ), "triangle-list" );
+			const noWrites = bin.getPipeline ( info, make ( false ), "triangle-list" );
 			expect ( noWrites ).not.to.equal ( writes );
 			expect ( writes.options.depthWrite ).to.be.true;
 			expect ( noWrites.options.depthWrite ).to.be.false;
 
 			// The same options share a pipeline, and writing is the same as no attribute.
-			expect ( bin.getPipeline ( info, make ( false ) ) ).to.equal ( noWrites );
-			expect ( bin.getPipeline ( info, make ( true ) ) ).to.equal ( writes );
+			expect ( bin.getPipeline ( info, make ( false ), "triangle-list" ) ).to.equal ( noWrites );
+			expect ( bin.getPipeline ( info, make ( true ), "triangle-list" ) ).to.equal ( writes );
 			expect ( bin.numPipelines ).to.equal ( 2 );
 			expect ( info.numPipelines ).to.equal ( 2 );
 		} );

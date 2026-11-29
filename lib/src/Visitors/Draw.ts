@@ -139,6 +139,7 @@ export class Draw extends BaseClass
 	#shader: ( ShaderBase | null ) = null;
 	#vertexArrays: IVertexArrayName[] = [];
 	#texCoords = false; // Whether the pipeline reads the geometry's texture coordinates.
+	#topology: ( GPUPrimitiveTopology | null ) = null; // The pipeline's, or null to draw all.
 	#info: ( IRenderGraphInfo | null ) = null;
 	#device: ( number | null ) = null;
 	#frame = 0;
@@ -534,6 +535,7 @@ export class Draw extends BaseClass
 		this.#commandEncoder = null;
 		this.#geometry = null;
 		this.#shader = null;
+		this.#topology = null;
 	}
 
 	/**
@@ -619,7 +621,7 @@ export class Draw extends BaseClass
 
 	/**
 	 * Set the render pass' pipeline, and remember which of the geometry's
-	 * arrays it reads.
+	 * arrays it reads, and which of its primitives it draws.
 	 * @param {Pipeline} pipeline - The pipeline.
 	 */
 	protected setPipeline ( pipeline: Pipeline ) : void
@@ -628,6 +630,7 @@ export class Draw extends BaseClass
 		this.renderPassEncoder.setPipeline ( shader.getPipeline ( options ) );
 		this.#vertexArrays = shader.getVertexArrays ( options );
 		this.#texCoords = ( true === options.texCoords );
+		this.#topology = options.topology;
 	}
 
 	/**
@@ -788,17 +791,13 @@ export class Draw extends BaseClass
 			return;
 		}
 
-		// Is there only one?
-		if ( 1 === primitives.length )
+		// Draw the primitives with the pipeline's topology. A geometry with
+		// more than one topology is in more than one pipeline, and each one
+		// draws its own.
+		const topology = this.#topology;
+		for ( const primitive of primitives )
 		{
-			primitives[0].accept ( this );
-		}
-
-		// Otherwise ...
-		else
-		{
-			// Draw each primitive.
-			for ( const primitive of primitives )
+			if ( ( null === topology ) || ( topology === primitive.topology ) )
 			{
 				primitive.accept ( this );
 			}

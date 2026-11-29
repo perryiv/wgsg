@@ -152,7 +152,7 @@ export abstract class Common extends BaseClass
 			const color = this.color;
 
 			// Add the state. Flat shading calculates the normals in the shader.
-			const state = FlatShading.makeState ( { topology } );
+			const state = FlatShading.makeState();
 			state.addAttribute ( new Color ( color ) );
 			state.addAttribute ( new TwoSidedLight ( true ) );
 			tris.state = state;

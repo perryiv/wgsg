@@ -15,7 +15,8 @@
 import { Frustum, ViewFrustum } from "../Math";
 import { makeRenderGraphInfo, Root } from "../Render";
 import { Multiply as BaseClass } from "./Multiply";
-import { SolidColor } from "../Shaders";
+import { DEVELOPER_BUILD } from "../Tools/Environment";
+import { SolidColor, type ShaderBase } from "../Shaders";
 import type { IRenderGraphInfo } from "../Types";
 import {
 	Geometry,
@@ -54,6 +55,31 @@ const makeDefaultState = () : State =>
 		name: "Cull visitor default state",
 		shader: SolidColor.instance
 	} ) );
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * In developer builds, warn once for each shader and topology that the
+ * shader can't draw.
+ * @param {ShaderBase} shader - The shader.
+ * @param {GPUPrimitiveTopology} topology - The topology.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+const warned = new Set < string > ();
+const warnUnsupported = ( shader: ShaderBase, topology: GPUPrimitiveTopology ) : void =>
+{
+	if ( !DEVELOPER_BUILD )
+	{
+		return;
+	}
+	const key = `${shader.type} ${topology}`;
+	if ( !warned.has ( key ) )
+	{
+		warned.add ( key );
+		console.warn ( `Shader ${shader.type} can't draw a ${topology}, so those primitives are not drawn` );
+	}
 };
 
 
@@ -487,11 +513,9 @@ export class Cull extends BaseClass
 		// Get or make the containers we need.
 		const layer = root.getLayer ( info, state.layer );
 		const bin = layer.getBin ( info, state.bin, state.binSort );
-		const vertexColors = ( ( shape instanceof Geometry ) && shape.hasVertexColors );
-		const texCoords = ( ( shape instanceof Geometry ) && shape.hasTexCoords );
-		const pipeline = bin.getPipeline ( info, state, vertexColors, texCoords );
-		const pmg = pipeline.getProjMatrixGroup ( info, this.projMatrix, this.projMatrixKey );
-		const sg = pmg.getStateGroup ( info, state );
+		const geometry = ( ( shape instanceof Geometry ) ? shape : null );
+		const vertexColors = ( true === geometry?.hasVertexColors );
+		const texCoords = ( true === geometry?.hasTexCoords );
 
 		// Add the current matrix, if this is the first shape that uses it.
 		if ( this.#matrix < 0 )
@@ -499,9 +523,35 @@ export class Cull extends BaseClass
 			this.#matrix = root.addMatrix ( info, this.viewMatrix );
 		}
 
-		// Add our shape, with its depth if the bin is sorted by it.
+		// Its depth, if the bin is sorted by it.
 		const depth = ( bin.sorted ? this.getDepth ( shape ) : 0 );
-		bin.addShape ( info, { pipeline, pmg, sg, shape, matrix: this.#matrix, depth } );
+
+		// Add our shape once for each topology its primitives have, because
+		// the topology is part of the pipeline. Each time it has the same
+		// matrix and depth. When drawn, each pipeline only draws the shape's
+		// primitives with its topology.
+		const add = ( topology: GPUPrimitiveTopology ) =>
+		{
+			if ( !shader.supportsTopology ( topology ) )
+			{
+				warnUnsupported ( shader, topology );
+				return;
+			}
+			const pipeline = bin.getPipeline ( info, state, topology, vertexColors, texCoords );
+			const pmg = pipeline.getProjMatrixGroup ( info, this.projMatrix, this.projMatrixKey );
+			const sg = pmg.getStateGroup ( info, state );
+			bin.addShape ( info, { pipeline, pmg, sg, shape, matrix: this.#matrix, depth } );
+		};
+
+		// Shapes that are not geometries draw triangles.
+		if ( geometry )
+		{
+			geometry.forEachTopology ( add );
+		}
+		else
+		{
+			add ( "triangle-list" );
+		}
 
 		// Do this last.
 		super.visitShape ( shape );

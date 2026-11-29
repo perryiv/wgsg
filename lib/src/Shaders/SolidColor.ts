@@ -24,18 +24,6 @@ import type { IVector4 } from "../Types";
 
 
 ///////////////////////////////////////////////////////////////////////////////
-//
-//	Types used below.
-//
-///////////////////////////////////////////////////////////////////////////////
-
-interface ISolidColorShaderInput
-{
-	topology?: GPUPrimitiveTopology;
-}
-
-
-///////////////////////////////////////////////////////////////////////////////
 /**
  * Class that contains the shader code.
  * @class
@@ -57,15 +45,11 @@ export class SolidColor extends BaseClass
 	/**
 	 * Construct the class.
 	 * @class
-	 * @param {ISolidColorShaderInput} [input] - The input.
 	 */
-	protected constructor ( input?: Readonly<ISolidColorShaderInput> )
+	protected constructor()
 	{
-		const topology = input?.topology;
-
 		super ( {
-			code,
-			topology: ( topology ?? "triangle-list" )
+			code
 		} );
 	}
 
@@ -181,17 +165,15 @@ export class SolidColor extends BaseClass
 
 	/**
 	 * Make and return a state object that uses this shader.
-	 * @param {object} input - The input object.
-	 * @param {GPUPrimitiveTopology} input.topology - The primitive topology.
 	 * @returns {State} The state object.
 	 */
-	public static makeState = ( { topology } : { topology: GPUPrimitiveTopology } ) : State =>
+	public static makeState = () : State =>
 	{
 		// Shortcut.
 		const shader = SolidColor.instance;
 
 		// Return the new state.
-		return new State ( { shader, topology } );
+		return new State ( { shader } );
 	}
 
 	/**

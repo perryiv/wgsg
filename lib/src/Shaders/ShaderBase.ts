@@ -27,13 +27,13 @@ import type { IMatrix44 } from "../Types";
 export interface IShaderBaseInput
 {
 	code: string;
-	topology: GPUPrimitiveTopology;
 }
 
 // The settings that a render pipeline is made with, besides the shader.
 // More can be added, like stencil and blending. The state decides most of
-// them, but whether there are vertex colors and texture coordinates depends
-// on the geometry, so the state leaves those out, which means there are none.
+// them, but the topology, and whether there are vertex colors and texture
+// coordinates, depend on the geometry. The state leaves those out, and
+// leaving out the colors and texture coordinates means there are none.
 export interface IPipelineOptions
 {
 	topology: GPUPrimitiveTopology;
@@ -42,6 +42,9 @@ export interface IPipelineOptions
 	vertexColors?: boolean;
 	texCoords?: boolean;
 }
+
+// The pipeline options that a state decides.
+export type IStatePipelineOptions = Omit<IPipelineOptions, "topology" | "vertexColors" | "texCoords">;
 
 /**
  * Make a key for the pipeline options, to tell pipelines apart.
@@ -251,6 +254,18 @@ export abstract class ShaderBase extends Base
 	// shader (vertex pulling) instead of from vertex and index buffers?
 	// Derived classes that do set this to true.
 	public readonly pullsVertices: boolean = false;
+
+	/**
+	 * Can this shader draw primitives with the given topology? Most shaders
+	 * can draw them all. Overload if needed.
+	 * @param {GPUPrimitiveTopology} topology - The topology.
+	 * @returns {boolean} True if it can.
+	 */
+	public supportsTopology ( topology: GPUPrimitiveTopology ) : boolean
+	{
+		void topology;
+		return true;
+	}
 
 	/**
 	 * Set the bind group with the buffers that the vertex shader pulls the

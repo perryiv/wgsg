@@ -28,7 +28,7 @@ import { Pipeline } from "./Pipeline";
 import { ProjMatrixGroup } from "./ProjMatrixGroup";
 import { StateGroup } from "./StateGroup";
 import type { IBinSort, Shape, State } from "../Scene";
-import { makePipelineKey } from "../Shaders";
+import { makePipelineKey, type IPipelineOptions } from "../Shaders";
 import { IRenderGraphInfo } from "../Types";
 
 
@@ -150,13 +150,15 @@ export class Bin extends BaseClass
 	 * Get the pipeline. Make it if we have to.
 	 * @param {IRenderGraphInfo} info - The render graph info.
 	 * @param {State} state - The state.
+	 * @param {GPUPrimitiveTopology} topology - The topology of the shapes'
+	 * primitives.
 	 * @param {boolean} [vertexColors] - Whether the shapes have vertex
 	 * colors. The default is false.
 	 * @param {boolean} [texCoords] - Whether the shapes have texture
 	 * coordinates. The default is false.
 	 * @returns {Pipeline} The pipeline.
 	 */
-	public getPipeline ( info: IRenderGraphInfo, state: State, vertexColors = false, texCoords = false ) : Pipeline
+	public getPipeline ( info: IRenderGraphInfo, state: State, topology: GPUPrimitiveTopology, vertexColors = false, texCoords = false ) : Pipeline
 	{
 		const { shader } = state;
 
@@ -165,7 +167,7 @@ export class Bin extends BaseClass
 			throw new Error ( `State '${state.name}' has invalid shader when getting pipeline` );
 		}
 
-		const options = state.pipelineOptions;
+		const options: IPipelineOptions = { ...state.pipelineOptions, topology };
 		if ( vertexColors )
 		{
 			options.vertexColors = true;

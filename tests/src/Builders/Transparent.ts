@@ -79,8 +79,8 @@ export function test ()
 				expect ( state.binSort ).to.equal ( "back-to-front" );
 			}
 			expect ( ( scene.getChild ( 0 ) as Group ).state ).to.equal ( back );
-			expect ( back.pipelineOptions ).to.deep.equal ( { topology: "triangle-list", cullMode: "front", depthWrite: false } );
-			expect ( front.pipelineOptions ).to.deep.equal ( { topology: "triangle-list", cullMode: "back", depthWrite: false } );
+			expect ( back.pipelineOptions ).to.deep.equal ( { cullMode: "front", depthWrite: false } );
+			expect ( front.pipelineOptions ).to.deep.equal ( { cullMode: "back", depthWrite: false } );
 
 			// Only the back faces need two-sided lighting.
 			expect ( back.name ).to.include ( "TwoSidedLight" );
@@ -109,7 +109,6 @@ export function test ()
 				layer: 2,
 				bin: 7,
 				shader: FlatShading.instance,
-				topology: "triangle-list",
 				apply,
 				reset,
 			} );
@@ -129,7 +128,6 @@ export function test ()
 			{
 				// Copied.
 				expect ( state.shader ).to.equal ( FlatShading.instance );
-				expect ( state.topology ).to.equal ( "triangle-list" );
 				expect ( state.layer ).to.equal ( 2 );
 				expect ( state.apply ).to.equal ( apply );
 				expect ( state.reset ).to.equal ( reset );
@@ -147,7 +145,7 @@ export function test ()
 			// state is not changed.
 			expect ( back.pipelineOptions.cullMode ).to.equal ( "front" );
 			expect ( front.pipelineOptions.cullMode ).to.equal ( "back" );
-			expect ( original.pipelineOptions ).to.deep.equal ( { topology: "triangle-list", cullMode: "back", depthWrite: true } );
+			expect ( original.pipelineOptions ).to.deep.equal ( { cullMode: "back", depthWrite: true } );
 			expect ( original.bin ).to.equal ( 7 );
 		} );
 
@@ -160,7 +158,6 @@ export function test ()
 				{
 					const state = ( scene.getChild ( index ) as Group ).state!;
 					expect ( state.shader ).to.equal ( shader );
-					expect ( state.topology ).to.equal ( "triangle-list" );
 					const color = state.getAttribute ( ColorAttribute.getClassName() ) as ColorAttribute;
 					expect ( Array.from ( color.color ) ).to.deep.equal ( [ 0.5, 0.5, 0.5, 0.5 ] );
 				}
@@ -197,7 +194,7 @@ export function test ()
 
 			// It's only for new states, so a copied state's color is kept.
 			const geometry = buildBox();
-			geometry.state = FlatShading.makeState ( { topology: "triangle-list" } );
+			geometry.state = FlatShading.makeState();
 			const color = new ColorAttribute ( [ 1, 0, 0, 0.4 ] );
 			geometry.state.addAttribute ( color );
 			const copied = buildTransparentScene ( { geometry, alpha: 0.25 } );
