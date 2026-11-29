@@ -13,6 +13,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Button } from "./Button";
+import { GpuInfo } from "./GpuInfo";
 import { Initialize } from "./Initialize";
 import { RenderStats } from "./RenderStats";
 import { Panel } from "./Panel";
@@ -60,6 +61,16 @@ const NUM_VIEWERS = ( ( DEVELOPER_BUILD ) ? 2 : 1 );
 
 ///////////////////////////////////////////////////////////////////////////////
 //
+//	Which information panel is shown, if any. Only one is, so that they don't
+//	cover too much of the viewer.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+type IInfoPanel = ( "gpu" | "stats" | null );
+
+
+///////////////////////////////////////////////////////////////////////////////
+//
 //	Application component.
 //
 ///////////////////////////////////////////////////////////////////////////////
@@ -69,7 +80,7 @@ export function App()
 	// Get the state.
 	const [ count, setCount ] = useState ( 0 );
 	const [ showPanel, setShowPanel ] = useState ( true );
-	const [ showStats, setShowStats ] = useState ( false );
+	const [ infoPanel, setInfoPanel ] = useState < IInfoPanel > ( null );
 	const [ use16BitIndices, setUse16BitIndices ] = useState ( () => ( PLY.maxVerticesPerGeometry <= PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) );
 	const { palette } = useTheme();
 	const createViewerState = useViewerStore ( ( store ) => store.createViewerState );
@@ -294,14 +305,22 @@ export function App()
 	}, [] );
 
 	//
-	// Handle the show render stats button.
+	// Handle the GPU info button. It hides the render stats if they're shown,
+	// and pressed again, it hides the GPU info.
+	//
+	const handleShowGpuInfo = useCallback ( () =>
+	{
+		setInfoPanel ( ( current ) => ( ( "gpu" === current ) ? null : "gpu" ) );
+	},
+	[] );
+
+	//
+	// Handle the render stats button. It hides the GPU info if it's shown,
+	// and pressed again, it hides the render stats.
 	//
 	const handleShowStats = useCallback ( () =>
 	{
-		setShowStats ( ( current ) =>
-		{
-			return ( !current );
-		} );
+		setInfoPanel ( ( current ) => ( ( "stats" === current ) ? null : "stats" ) );
 	},
 	[] );
 
@@ -563,11 +582,21 @@ export function App()
 					{ verticalSpace() }
 					<Button
 						disabled = { disabled }
+						onClick = { handleShowGpuInfo }
+						value = { "gpu" === infoPanel }
+						radio = { true }
+					>
+						GPU info
+					</Button>
+					<Button
+						disabled = { disabled }
 						onClick = { handleShowStats }
-						value = { showStats }
+						value = { "stats" === infoPanel }
+						radio = { true }
 					>
 						Render stats
 					</Button>
+					{ verticalSpace() }
 					<Button
 						disabled = { disabled }
 						onClick = { handleFrustumCulling }
@@ -642,6 +671,7 @@ export function App()
 		handleFrustumCulling,
 		handleSaveScreenshot,
 		handleShowBoundingBoxes,
+		handleShowGpuInfo,
 		handleShowGrid,
 		handleShowStats,
 		handleShowTriangleEdges,
@@ -652,9 +682,9 @@ export function App()
 		handleUseTwoSidedLighting,
 		handleViewerRender,
 		handleViewerReset,
+		infoPanel,
 		panelBackground,
 		showPanel,
-		showStats,
 		twoSidedLighting,
 		use16BitIndices,
 		verticalSpace,
@@ -753,7 +783,8 @@ export function App()
 				>
 				</button>
 				{ panel1 }
-				{ showStats ? <RenderStats /> : null }
+				{ ( "gpu" === infoPanel ) ? <GpuInfo /> : null }
+				{ ( "stats" === infoPanel ) ? <RenderStats /> : null }
 			</div>
 			<Initialize>
 				<div

@@ -53,21 +53,25 @@ export class Device extends BaseClass
 	#device: ( GPUDevice | null ) = null;
 	#preferredFormat: ( ITextureFormat | null ) = null;
 	#adapterInfo: GPUAdapterInfo;
+	#adapterLimits: GPUSupportedLimits;
+	#adapterFeatures: GPUSupportedFeatures;
 
 	/**
 	 * Construct the class.
 	 * @class
 	 * @param {GPUDevice} device The GPU device.
-	 * @param {GPUAdapterInfo} adapterInfo The information about the adapter.
+	 * @param {GPUAdapter} adapter The adapter the device came from.
 	 */
-	protected constructor ( device: GPUDevice, adapterInfo: GPUAdapterInfo )
+	protected constructor ( device: GPUDevice, adapter: GPUAdapter )
 	{
 		// Do this first.
 		super();
 
 		// Set our members.
 		this.#device = device;
-		this.#adapterInfo = adapterInfo;
+		this.#adapterInfo = adapter.info;
+		this.#adapterLimits = adapter.limits;
+		this.#adapterFeatures = adapter.features;
 	}
 
 	/**
@@ -141,7 +145,7 @@ export class Device extends BaseClass
 		}
 
 		// Make the new instance.
-		const instance = new Device ( device, adapter.info );
+		const instance = new Device ( device, adapter );
 
 		// Set the label for debugging.
 		device.label = `Device ${instance.id}`;
@@ -436,6 +440,27 @@ export class Device extends BaseClass
 	public get adapterInfo() : GPUAdapterInfo
 	{
 		return this.#adapterInfo;
+	}
+
+	/**
+	 * Get the adapter's limits: the most it can do, which can be more than
+	 * the device was made with. Browsers round some of them, so they say
+	 * roughly how capable the GPU is, not which one it is.
+	 * @returns {GPUSupportedLimits} The adapter's limits.
+	 */
+	public get adapterLimits() : GPUSupportedLimits
+	{
+		return this.#adapterLimits;
+	}
+
+	/**
+	 * Get the adapter's features, which can be more than the device was
+	 * made with.
+	 * @returns {GPUSupportedFeatures} The adapter's features.
+	 */
+	public get adapterFeatures() : GPUSupportedFeatures
+	{
+		return this.#adapterFeatures;
 	}
 
 	/**

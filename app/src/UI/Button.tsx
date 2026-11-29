@@ -45,6 +45,18 @@ export interface IButtonProps
 
 ///////////////////////////////////////////////////////////////////////////////
 //
+//	For a radio button, which handles clicks instead of changes.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+const ignoreChange = () : void =>
+{
+	// Nothing to do.
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+//
 //	Button component.
 //
 ///////////////////////////////////////////////////////////////////////////////
@@ -83,10 +95,13 @@ export function Button ( props: IButtonProps )
 				} }
 				control = {
 					( radio ) ?
+					// A radio only changes when it's turned on, so use every
+					// click instead, so that one that's on can be turned off.
 					<RadioButton
 						disabled = { disabled }
 						checked = { value }
-						onChange = { handleClick }
+						onClick = { handleClick }
+						onChange = { ignoreChange }
 						size = "small"
 					/> :
 					<Checkbox
