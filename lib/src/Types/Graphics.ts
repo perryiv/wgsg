@@ -30,6 +30,8 @@ export interface IRenderGraphInfo
 	numStateGroups: number;
 	numShapes: number;
 	numCulled: number;
+	numDrawCalls: number;
 	numTriangles: number;
 	numLines: number;
+	numPoints: number;
 }

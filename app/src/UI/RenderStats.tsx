@@ -48,8 +48,10 @@ const defaultRenderGraphInfo: IRenderGraphInfo = {
 	numStateGroups: 0,
 	numShapes: 0,
 	numCulled: 0,
+	numDrawCalls: 0,
 	numTriangles: 0,
 	numLines: 0,
+	numPoints: 0,
 };
 
 
@@ -314,8 +316,10 @@ export function RenderStats()
 			`States: ${ intF.format ( rgi.numStateGroups ) }\n` +
 			`Shapes: ${ intF.format ( rgi.numShapes ) }\n` +
 			`Culled: ${ intF.format ( rgi.numCulled ) }\n` +
+			`Draw calls: ${ intF.format ( rgi.numDrawCalls ) }\n` +
 			`Triangles: ${ intF.format ( rgi.numTriangles ) }\n` +
-			`Lines: ${ intF.format ( rgi.numLines ) }`;
+			`Lines: ${ intF.format ( rgi.numLines ) }\n` +
+			`Points: ${ intF.format ( rgi.numPoints ) }`;
 
 		// Add the measurement, if there is one.
 		if ( measuring )

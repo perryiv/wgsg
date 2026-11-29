@@ -33,8 +33,10 @@ export const makeRenderGraphInfo = () : IRenderGraphInfo =>
 		numStateGroups: 0,
 		numShapes: 0,
 		numCulled: 0,
+		numDrawCalls: 0,
 		numTriangles: 0,
-		numLines: 0
+		numLines: 0,
+		numPoints: 0
 	};
 };
 
@@ -56,6 +58,8 @@ export const resetRenderGraphInfo = ( info: IRenderGraphInfo ) : void =>
 	info.numStateGroups = 0;
 	info.numShapes = 0;
 	info.numCulled = 0;
+	info.numDrawCalls = 0;
 	info.numTriangles = 0;
 	info.numLines = 0;
+	info.numPoints = 0;
 };

@@ -931,6 +931,9 @@ export class Draw extends BaseClass
 			return; // The shader already said why, if it matters.
 		}
 
+		// Performance info, counted with the strip's own vertices.
+		this.addPerformanceInfo ( topology, count );
+
 		// The shader draws three corners for each triangle of a strip, and
 		// starts at the strip's first vertex when its first corner is three
 		// times that.
@@ -943,9 +946,6 @@ export class Draw extends BaseClass
 		// Draw the vertices. There is one instance, and the first instance
 		// tells the shader how to read the indices.
 		pass.draw ( count, 1, first, mode );
-
-		// Performance info.
-		this.addPerformanceInfo ( prims.topology, count );
 	}
 
 	/**
@@ -987,7 +987,10 @@ export class Draw extends BaseClass
 	}
 
 	/**
-	 * Count the triangles or lines that were drawn, if we keep that info.
+	 * Count the draw call, and the triangles, lines, or points it drew, if
+	 * we keep that info. A list drops vertices left over at its end, and a
+	 * strip makes one less line, or two fewer triangles, than it has
+	 * vertices. Strips are counted as if they have no restart indices.
 	 * @param {GPUPrimitiveTopology} topology - The primitive topology.
 	 * @param {number} numVertices - The number of vertices or indices drawn.
 	 */
@@ -998,22 +1001,32 @@ export class Draw extends BaseClass
 			return;
 		}
 		const info = this.renderGraphInfo;
+		info.numDrawCalls++;
 		switch ( topology )
 		{
 			case "triangle-list":
 			{
-				if ( 0 === ( numVertices % 3 ) )
-				{
-					info.numTriangles += ( numVertices / 3 );
-				}
+				info.numTriangles += Math.floor ( numVertices / 3 );
+				break;
+			}
+			case "triangle-strip":
+			{
+				info.numTriangles += Math.max ( 0, ( numVertices - 2 ) );
 				break;
 			}
 			case "line-list":
 			{
-				if ( 0 === ( numVertices % 2 ) )
-				{
-					info.numLines += ( numVertices / 2 );
-				}
+				info.numLines += Math.floor ( numVertices / 2 );
+				break;
+			}
+			case "line-strip":
+			{
+				info.numLines += Math.max ( 0, ( numVertices - 1 ) );
+				break;
+			}
+			case "point-list":
+			{
+				info.numPoints += numVertices;
 				break;
 			}
 		}
