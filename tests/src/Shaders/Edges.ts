@@ -172,7 +172,7 @@ const render = async ( { shader, points, normals, indices, edgeWidth = 4 }: IRen
 	pass.setPipeline ( shader.getPipeline ( { topology: "triangle-list", cullMode: "none", depthWrite: true } ) );
 	shader.configureRenderPass ( pass, ++frameCount );
 	objects.bind ( pass, objectOffset );
-	const mode = shader.setPulledVertices ( pass, { geometry, indices: indexArray, key: {} } );
+	const mode = shader.setPulledVertices ( pass, { geometry, indices: indexArray, topology: "triangle-list", first: 0, key: {} } );
 	if ( null !== mode )
 	{
 		pass.draw ( count, 1, 0, mode );
@@ -350,6 +350,18 @@ export function test ()
 				expect ( FlatShading.instance.pullsVertices ).to.be.false;
 				expect ( PhongShading.instance.pullsVertices ).to.be.false;
 				expect ( SolidColor.instance.pullsVertices ).to.be.false;
+			} );
+
+			it ( "Should draw triangle lists and strips, but not points or lines", function ()
+			{
+				for ( const shader of [ FlatEdges.instance, PhongEdges.instance ] )
+				{
+					expect ( shader.supportsTopology ( "triangle-list" ) ).to.be.true;
+					expect ( shader.supportsTopology ( "triangle-strip" ) ).to.be.true;
+					expect ( shader.supportsTopology ( "line-list" ) ).to.be.false;
+					expect ( shader.supportsTopology ( "line-strip" ) ).to.be.false;
+					expect ( shader.supportsTopology ( "point-list" ) ).to.be.false;
+				}
 			} );
 		} );
 

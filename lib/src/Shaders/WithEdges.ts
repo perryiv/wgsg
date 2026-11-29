@@ -17,6 +17,10 @@
 //	and points from storage buffers (vertex pulling), and the geometry is
 //	drawn without index or vertex buffers.
 //
+//	It draws triangle lists and strips. Either way, it's drawn as a list,
+//	three corners for each triangle, and for a strip the vertex shader finds
+//	each corner's place in the strip.
+//
 //	The shader code for each derived class must start with Edges.wgsl.
 //
 ///////////////////////////////////////////////////////////////////////////////
@@ -65,6 +69,16 @@ export const PULLED_COLORS = 4;
 
 // Added to the above when there are texture coordinates.
 export const PULLED_TEX_COORDS = 8;
+
+// Added to the above when the primitives are a triangle strip. The vertex
+// shader still draws three corners for each triangle, and finds each
+// corner's place in the strip.
+export const PULLED_STRIP = 16;
+
+// Added to the above when the strip starts on an odd vertex. Every other
+// triangle of a strip is turned around, counting from the strip's start,
+// but the shader counts the triangles from the start of the buffers.
+export const PULLED_STRIP_ODD = 32;
 
 // The bind group with the buffers that the vertices are pulled from.
 export const PULLED_VERTICES_BIND_GROUP = 3;
@@ -162,13 +176,27 @@ export abstract class WithEdges extends BaseClass
 
 	/**
 	 * This shader reads the corners of each triangle, so it only draws
-	 * triangle lists.
+	 * triangle lists and strips.
 	 * @param {GPUPrimitiveTopology} topology - The topology.
-	 * @returns {boolean} True if it's a triangle list.
+	 * @returns {boolean} True if it's a triangle list or strip.
 	 */
 	public override supportsTopology ( topology: GPUPrimitiveTopology ) : boolean
 	{
-		return ( "triangle-list" === topology );
+		return ( ( "triangle-list" === topology ) || ( "triangle-strip" === topology ) );
+	}
+
+	/**
+	 * Make the pipeline. It always draws a triangle list, even for a strip,
+	 * because the vertex shader draws three corners for each triangle, and
+	 * reads the strip itself. So there is no strip index format either.
+	 * @param {IPipelineOptions} options - The pipeline options.
+	 * @returns {GPURenderPipeline} The render pipeline.
+	 */
+	protected override makePipeline ( options: Readonly<IPipelineOptions> ) : GPURenderPipeline
+	{
+		const { stripIndexFormat, ...rest } = options;
+		void stripIndexFormat;
+		return super.makePipeline ( { ...rest, topology: "triangle-list" } );
 	}
 
 	// Does the shader read the normal vectors?
@@ -250,7 +278,7 @@ export abstract class WithEdges extends BaseClass
 	public override setPulledVertices ( pass: Readonly<GPURenderPassEncoder>, input: Readonly<IPulledVerticesInput> ) : ( number | null )
 	{
 		// Shortcuts.
-		const { geometry, indices, key } = input;
+		const { geometry, indices, topology, first, key } = input;
 
 		// We need points.
 		const points = geometry.points?.buffer;
@@ -279,6 +307,16 @@ export abstract class WithEdges extends BaseClass
 			}
 			indexBuffer = buffer;
 			mode = ( ( 2 === indices.values?.BYTES_PER_ELEMENT ) ? PULLED_INDICES_UINT16 : PULLED_INDICES_UINT32 );
+		}
+
+		// A strip's corners are found in the shader.
+		if ( "triangle-strip" === topology )
+		{
+			mode += PULLED_STRIP;
+			if ( 1 === ( first % 2 ) )
+			{
+				mode += PULLED_STRIP_ODD;
+			}
 		}
 
 		// Get the colors, if there is one for each point. Without them the

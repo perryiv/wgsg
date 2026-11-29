@@ -924,10 +924,20 @@ export class Draw extends BaseClass
 
 		// Set the buffers. This also returns how the shader reads the indices.
 		const pass = this.renderPassEncoder;
-		const mode = shader.setPulledVertices ( pass, { geometry, indices, key: prims } );
+		const { topology } = prims;
+		const mode = shader.setPulledVertices ( pass, { geometry, indices, topology, first, key: prims } );
 		if ( null === mode )
 		{
 			return; // The shader already said why, if it matters.
+		}
+
+		// The shader draws three corners for each triangle of a strip, and
+		// starts at the strip's first vertex when its first corner is three
+		// times that.
+		if ( "triangle-strip" === topology )
+		{
+			count = ( 3 * Math.max ( 0, ( count - 2 ) ) );
+			first *= 3;
 		}
 
 		// Draw the vertices. There is one instance, and the first instance

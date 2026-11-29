@@ -42,27 +42,50 @@ const PULLED_INDICES_UINT32 = 2u;
 const PULLED_INDICES_MASK = 3u;
 const PULLED_COLORS = 4u;
 const PULLED_TEX_COORDS = 8u;
+const PULLED_STRIP = 16u;
+const PULLED_STRIP_ODD = 32u;
+
+// Return the place in a triangle strip of the given corner. Triangle i is
+// ( i, i + 1, i + 2 ) when i is even, and ( i, i + 2, i + 1 ) when it's odd,
+// as glTF says, which turns every other one around, so they all face the
+// same way. Even and odd count from the strip's start, so when it starts on
+// an odd vertex, they're switched.
+fn getStripPlace ( corner: u32, mode: u32 ) -> u32
+{
+	let triangle = corner / 3u;
+	let start = select ( 0u, 1u, ( 0u != ( mode & PULLED_STRIP_ODD ) ) );
+	let odd = ( ( triangle + start ) & 1u );
+	switch ( corner % 3u )
+	{
+		case 1u: { return triangle + 1u + odd; }
+		case 2u: { return triangle + 2u - odd; }
+		default: { return triangle; }
+	}
+}
 
 // Return the index of the vertex at the given corner. The corners are
-// counted from the start of the draw, three for each triangle.
+// counted from the start of the draw, three for each triangle. In a list,
+// that's the vertex's place in the list. In a strip, its place is found
+// from the corner.
 fn getIndex ( corner: u32, mode: u32 ) -> u32
 {
+	let place = select ( corner, getStripPlace ( corner, mode ), ( 0u != ( mode & PULLED_STRIP ) ) );
 	switch ( mode & PULLED_INDICES_MASK )
 	{
 		case PULLED_INDICES_UINT16:
 		{
 			// Two 16-bit indices are packed in each 32-bit value, the first
 			// one in the low half.
-			let both = indices[corner / 2u];
-			return select ( both & 0xFFFFu, both >> 16u, ( 1u == ( corner & 1u ) ) );
+			let both = indices[place / 2u];
+			return select ( both & 0xFFFFu, both >> 16u, ( 1u == ( place & 1u ) ) );
 		}
 		case PULLED_INDICES_UINT32:
 		{
-			return indices[corner];
+			return indices[place];
 		}
 		default:
 		{
-			return corner;
+			return place;
 		}
 	}
 }
