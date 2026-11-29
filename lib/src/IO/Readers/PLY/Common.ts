@@ -24,12 +24,20 @@
 //	all of its vertices, in order. The lines and points are drawn without
 //	lighting, like glTF's.
 //
+//	The vertex colors (red, green, and blue, or diffuse_red, diffuse_green,
+//	and diffuse_blue) are used when all three are there. Integers go from 0
+//	to the largest of their type, like 255 for uchar, and floats from 0 to
+//	1. They're taken to be sRGB, like the colors in images, and are made
+//	linear for the shaders. The geometries with vertex colors are white, so
+//	that the vertex colors are drawn as they are. The alpha, and the colors
+//	of faces and edges, are not read.
+//
 ///////////////////////////////////////////////////////////////////////////////
 
 import { DEVELOPER_BUILD } from "../../../Tools";
 import { Color as ColorTool } from "../../../Math/Color";
 import { FlatShading, PhongShading, SolidColor } from "../../../Shaders";
-import { findElement, type IPlyElement, type IPlyHeader } from "./Header";
+import { findElement, type IPlyElement, type IPlyHeader, type IPlyNumberType } from "./Header";
 import type { IVector4 } from "../../../Types";
 import {
 	Arrays,
@@ -76,6 +84,10 @@ export interface IPlyLayout
 	// The positions of nx, ny, and nz in the vertex record, or null if the
 	// file does not have all three.
 	normal: ( [ number, number, number ] | null );
+
+	// The positions of the red, green, and blue in the vertex record, or null
+	// if the file does not have all three.
+	color: ( [ number, number, number ] | null );
 
 	// The position of the list of vertex indices in the face record, or -1
 	// if there are no faces.
@@ -139,6 +151,19 @@ export const getLayout = ( header: Readonly<IPlyHeader> ) : IPlyLayout =>
 	const [ nx, ny, nz ] = [ "nx", "ny", "nz" ].map ( ( name ) => findNumberProperty ( vertex, name ) );
 	const normal: IPlyLayout["normal"] = ( ( ( nx >= 0 ) && ( ny >= 0 ) && ( nz >= 0 ) ) ? [ nx, ny, nz ] : null );
 
+	// Use the colors only if all three are there. Files use either set of
+	// names.
+	let color: IPlyLayout["color"] = null;
+	for ( const prefix of [ "", "diffuse_" ] )
+	{
+		const [ r, g, b ] = [ "red", "green", "blue" ].map ( ( name ) => findNumberProperty ( vertex, prefix + name ) );
+		if ( ( r >= 0 ) && ( g >= 0 ) && ( b >= 0 ) )
+		{
+			color = [ r, g, b ];
+			break;
+		}
+	}
+
 	// The faces, if there are any. They select vertices that were already
 	// read, so they have to come after the vertices.
 	const face = findElement ( header, "face" );
@@ -195,7 +220,84 @@ export const getLayout = ( header: Readonly<IPlyHeader> ) : IPlyLayout =>
 		edgeVertices = [ vertex1, vertex2 ];
 	}
 
-	return { vertex, face, edge, x, y, z, normal, faceIndices, edgeVertices };
+	return { vertex, face, edge, x, y, z, normal, color, faceIndices, edgeVertices };
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Color conversion.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+// The types of the red, green, and blue properties.
+export type IPlyColorTypes = [ IPlyNumberType, IPlyNumberType, IPlyNumberType ];
+
+// Turns a color value from the file into a linear value from 0 to 1.
+type IColorConverter = ( value: number ) => number;
+
+// The largest value of each type of number, which is full color.
+const FULL_COLOR: Record < IPlyNumberType, number > = {
+	int8: 127, uint8: 255,
+	int16: 32767, uint16: 65535,
+	int32: 2147483647, uint32: 4294967295,
+	float32: 1, float64: 1,
+};
+
+// The linear value of each 8-bit sRGB value. Most files have 8-bit colors,
+// and looking them up is faster than converting each one.
+let linearBytes: ( Float32Array | null ) = null;
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * Get the types of the color properties, for the builder.
+ * @param {IPlyLayout} layout The layout.
+ * @returns {IPlyColorTypes | null} The types of the red, green, and blue,
+ * or null if there are no colors.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+export const getColorTypes = ( layout: Readonly<IPlyLayout> ) : ( IPlyColorTypes | null ) =>
+{
+	const { color, vertex } = layout;
+	if ( !color )
+	{
+		return null;
+	}
+	const [ r, g, b ] = color.map ( ( i ) =>
+	{
+		const property = vertex.properties[i];
+		if ( "number" !== property.kind )
+		{
+			throw new Error ( "Internal error, a color property is a list" );
+		}
+		return property.type;
+	} );
+	return [ r, g, b ];
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * Make the function that converts color values of the type to linear.
+ * Values out of range are clamped.
+ * @param {IPlyNumberType} type The type of number.
+ * @returns {IColorConverter} The function.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+const makeColorConverter = ( type: IPlyNumberType ) : IColorConverter =>
+{
+	if ( "uint8" === type )
+	{
+		linearBytes ??= Float32Array.from ( { length: 256 }, ( _, i ) => ColorTool.sRGBToLinear ( i / 255 ) );
+		const table = linearBytes;
+		return ( value: number ) => table[Math.min ( Math.max ( Math.round ( value ), 0 ), 255 )];
+	}
+
+	const full = FULL_COLOR[type];
+	return ( value: number ) => ColorTool.sRGBToLinear ( Math.min ( Math.max ( ( value / full ), 0 ), 1 ) );
 };
 
 
@@ -228,16 +330,18 @@ class Parts
 	readonly #topology: ( "triangle-list" | "line-list" );
 	readonly #name: string;
 
-	// All the vertices in the file. The normals are null when they're not
-	// there, or not needed.
+	// All the vertices in the file. The normals and colors are null when
+	// they're not there, or not needed.
 	readonly #points: Float32Array;
 	readonly #normals: ( Float32Array | null );
+	readonly #colors: ( Float32Array | null );
 	readonly #numVertices: number;
 
 	// The geometry being made. These arrays are reused for each one.
 	readonly #maxVertices: number;
 	readonly #localPoints: Float32Array;
 	readonly #localNormals: ( Float32Array | null );
+	readonly #localColors: ( Float32Array | null );
 	readonly #localIndices: ( Uint16Array | Uint32Array );
 	readonly #localToGlobal: Uint32Array;
 	#numLocalVertices = 0;
@@ -258,14 +362,16 @@ class Parts
 	 * @param {Float32Array} input.points All the points in the file.
 	 * @param {Float32Array | null} input.normals All the normals in the file,
 	 * or null to not use them.
+	 * @param {Float32Array | null} input.colors All the colors in the file,
+	 * four for each vertex, or null if there are none.
 	 * @param {number} input.maxVertices The most vertices in one geometry.
 	 * @param {number} input.maxPrimitives The most triangles or lines in one
 	 * geometry.
 	 * @param {Function} input.onGeometry Called with each geometry made.
 	 */
-	constructor ( { topology, points, normals, maxVertices, maxPrimitives, onGeometry } : {
+	constructor ( { topology, points, normals, colors, maxVertices, maxPrimitives, onGeometry } : {
 		topology: ( "triangle-list" | "line-list" ), points: Float32Array, normals: ( Float32Array | null ),
-		maxVertices: number, maxPrimitives: number, onGeometry: ( ( geom: Geometry ) => void ) } )
+		colors: ( Float32Array | null ), maxVertices: number, maxPrimitives: number, onGeometry: ( ( geom: Geometry ) => void ) } )
 	{
 		const numVertices = ( points.length / 3 );
 		const perPrimitive = ( ( "triangle-list" === topology ) ? 3 : 2 );
@@ -273,10 +379,12 @@ class Parts
 		this.#name = ( ( "triangle-list" === topology ) ? "face" : "edge" );
 		this.#points = points;
 		this.#normals = normals;
+		this.#colors = colors;
 		this.#numVertices = numVertices;
 		this.#maxVertices = maxVertices;
 		this.#localPoints = new Float32Array ( maxVertices * 3 );
 		this.#localNormals = ( normals ? new Float32Array ( maxVertices * 3 ) : null );
+		this.#localColors = ( colors ? new Float32Array ( maxVertices * 4 ) : null );
 		this.#localIndices = ( ( maxVertices <= PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) ?
 			new Uint16Array ( maxPrimitives * perPrimitive ) :
 			new Uint32Array ( maxPrimitives * perPrimitive ) );
@@ -400,6 +508,18 @@ class Parts
 			localNormals[to + 2] = normals[from + 2];
 		}
 
+		const colors = this.#colors;
+		const localColors = this.#localColors;
+		if ( colors && localColors )
+		{
+			const from4 = global * 4;
+			const to4 = local * 4;
+			localColors[to4    ] = colors[from4    ];
+			localColors[to4 + 1] = colors[from4 + 1];
+			localColors[to4 + 2] = colors[from4 + 2];
+			localColors[to4 + 3] = colors[from4 + 3];
+		}
+
 		return local;
 	}
 
@@ -419,10 +539,11 @@ class Parts
 		// Copy the used part of the arrays, which we reuse for the next one.
 		const points = this.#localPoints.slice ( 0, numVertices * 3 );
 		const normals = this.#localNormals?.slice ( 0, numVertices * 3 );
+		const colors = this.#localColors?.slice ( 0, numVertices * 4 );
 		const indices = this.#localIndices.slice ( 0, numIndices );
 
 		const primitives = new Indexed ( { topology: this.#topology, indices } );
-		this.#onGeometry ( new Geometry ( { points, normals, primitives } ) );
+		this.#onGeometry ( new Geometry ( { points, normals, colors, primitives } ) );
 
 		// Forget which vertices this geometry used.
 		const g2l = this.#globalToLocal;
@@ -440,7 +561,8 @@ class Parts
 ///////////////////////////////////////////////////////////////////////////////
 /**
  * Builds the scene from the vertices, faces, and edges. The reader fills in
- * the points and normals, then calls addFace() for each face and addEdge()
+ * the points and normals, and calls setColor() for each vertex if there are
+ * colors, then calls addFace() for each face and addEdge()
  * for each edge, then finish(). When there are no faces or edges, like in a
  * point cloud, all the vertices are drawn as points.
  */
@@ -454,7 +576,11 @@ export class MeshBuilder
 	// All the vertices in the file, filled in by the reader.
 	readonly #points: Float32Array;
 	readonly #normals: ( Float32Array | null );
+	readonly #colors: ( Float32Array | null );
 	readonly #numVertices: number;
+
+	// Turn the file's red, green, and blue into linear values.
+	readonly #colorConverters: ( [ IColorConverter, IColorConverter, IColorConverter ] | null );
 
 	// The most vertices in one geometry, and triangles or lines.
 	readonly #maxVertices: number;
@@ -478,13 +604,17 @@ export class MeshBuilder
 	 * @param {object} input The input.
 	 * @param {number} input.numVertices The number of vertices in the file.
 	 * @param {boolean} input.hasNormals Whether the file has normals.
-	 * @param {IVector4} [input.color] The color. The default is gray, or a
-	 * random color for each geometry in a developer build.
+	 * @param {IPlyColorTypes | null} [input.colorTypes] The types of the
+	 * vertices' red, green, and blue, or null if there are no colors.
+	 * @param {IVector4} [input.color] The color. The default is white with
+	 * vertex colors, so that they're drawn as they are. Without them, it's
+	 * gray, or a random color for each geometry in a developer build.
 	 * @param {number} [input.maxVertices] The most vertices in one geometry.
 	 * The default is the maxVerticesPerGeometry setting.
 	 */
-	constructor ( { numVertices, hasNormals, color, maxVertices = MeshBuilder.#maxVerticesPerGeometry } :
-		{ numVertices: number, hasNormals: boolean, color?: Readonly<IVector4>, maxVertices?: number } )
+	constructor ( { numVertices, hasNormals, colorTypes = null, color, maxVertices = MeshBuilder.#maxVerticesPerGeometry } :
+		{ numVertices: number, hasNormals: boolean, colorTypes?: ( Readonly<IPlyColorTypes> | null ),
+			color?: Readonly<IVector4>, maxVertices?: number } )
 	{
 		if ( ( false === Number.isSafeInteger ( numVertices ) ) || ( numVertices < 0 ) )
 		{
@@ -495,6 +625,12 @@ export class MeshBuilder
 		this.#numVertices = numVertices;
 		this.#points = new Float32Array ( numVertices * 3 );
 		this.#normals = ( hasNormals ? new Float32Array ( numVertices * 3 ) : null );
+		this.#colors = ( colorTypes ? new Float32Array ( numVertices * 4 ).fill ( 1 ) : null );
+		this.#colorConverters = ( colorTypes ? [
+			makeColorConverter ( colorTypes[0] ),
+			makeColorConverter ( colorTypes[1] ),
+			makeColorConverter ( colorTypes[2] ),
+		] : null );
 
 		// A geometry never needs more vertices than the file has. A closed mesh
 		// has about twice as many triangles as vertices, and three times as
@@ -504,9 +640,10 @@ export class MeshBuilder
 		this.#maxPrimitives = ( this.#maxVertices * 4 );
 
 		// The geometries share one state of each kind, unless each gets its
-		// own random color so that a developer can see them.
+		// own random color so that a developer can see them. With vertex
+		// colors they're white, so that the colors are drawn as they are.
 		this.#hasNormals = hasNormals;
-		const shared = ( ( !color ) && DEVELOPER_BUILD ) ? null : ( color ?? [ 0.5, 0.5, 0.5, 1 ] );
+		const shared = ( color ?? ( colorTypes ? [ 1, 1, 1, 1 ] : ( DEVELOPER_BUILD ? null : [ 0.5, 0.5, 0.5, 1 ] ) ) );
 		this.#state = ( shared ? this.makeState ( shared ) : null );
 		this.#unlitState = ( shared ? this.makeUnlitState ( shared ) : null );
 	}
@@ -594,6 +731,37 @@ export class MeshBuilder
 	}
 
 	/**
+	 * Get the array of all the colors.
+	 * @returns {Float32Array | null} The linear colors as [ r0, g0, b0, a0,
+	 * r1, ... ], or null if there are none.
+	 */
+	public get colors() : ( Float32Array | null )
+	{
+		return this.#colors;
+	}
+
+	/**
+	 * Set the color of a vertex, from the values in the file. Does nothing
+	 * when there are no colors.
+	 * @param {number} index The index of the vertex.
+	 * @param {number} red The red value in the file.
+	 * @param {number} green The green value in the file.
+	 * @param {number} blue The blue value in the file.
+	 */
+	public setColor ( index: number, red: number, green: number, blue: number ) : void
+	{
+		const colors = this.#colors;
+		const converters = this.#colorConverters;
+		if ( colors && converters )
+		{
+			const i = index * 4;
+			colors[i    ] = converters[0] ( red );
+			colors[i + 1] = converters[1] ( green );
+			colors[i + 2] = converters[2] ( blue );
+		}
+	}
+
+	/**
 	 * Add a face. Faces with more than three vertices are split into
 	 * triangles that share the first vertex. Faces with fewer are ignored.
 	 * @param {ArrayLike<number>} indices The indices of the face's vertices.
@@ -635,6 +803,7 @@ export class MeshBuilder
 			topology: "triangle-list",
 			points: this.#points,
 			normals: this.#normals,
+			colors: this.#colors,
 			maxVertices: this.#maxVertices,
 			maxPrimitives: this.#maxPrimitives,
 			onGeometry: ( geom ) => { this.addGeometry ( geom, this.#state ?? this.makeState ( makeRandomColor() ) ); },
@@ -654,6 +823,7 @@ export class MeshBuilder
 			topology: "line-list",
 			points: this.#points,
 			normals: null, // Lines are drawn without lighting.
+			colors: this.#colors,
 			maxVertices: this.#maxVertices,
 			maxPrimitives: this.#maxPrimitives,
 			onGeometry: ( geom ) => { this.addGeometry ( geom, this.#unlitState ?? this.makeUnlitState ( makeRandomColor() ) ); },
@@ -675,8 +845,8 @@ export class MeshBuilder
 
 	/**
 	 * Add all the vertices as points, in geometries of at most the most
-	 * vertices. When they fit in one, it uses the array of all the points,
-	 * without a copy.
+	 * vertices. When they fit in one, it uses the arrays of all the points
+	 * and colors, without a copy.
 	 */
 	protected addPoints() : void
 	{
@@ -685,10 +855,11 @@ export class MeshBuilder
 		for ( let first = 0; first < numVertices; first += maxVertices )
 		{
 			const count = Math.min ( maxVertices, ( numVertices - first ) );
-			const points = ( ( count === numVertices ) ? this.#points :
-				this.#points.slice ( first * 3, ( first + count ) * 3 ) );
+			const all = ( count === numVertices );
+			const points = ( all ? this.#points : this.#points.slice ( first * 3, ( first + count ) * 3 ) );
+			const colors = ( all ? this.#colors : ( this.#colors?.slice ( first * 4, ( first + count ) * 4 ) ?? null ) );
 			const primitives = new Arrays ( { topology: "point-list", first: 0, count } );
-			this.addGeometry ( new Geometry ( { points, primitives } ), this.#unlitState ?? this.makeUnlitState ( makeRandomColor() ) );
+			this.addGeometry ( new Geometry ( { points, colors, primitives } ), this.#unlitState ?? this.makeUnlitState ( makeRandomColor() ) );
 		}
 	}
 

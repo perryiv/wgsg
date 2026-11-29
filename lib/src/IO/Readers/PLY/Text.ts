@@ -17,7 +17,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Cancelled } from "../../Cancelled";
-import { getLayout, MeshBuilder } from "./Common";
+import { getColorTypes, getLayout, MeshBuilder } from "./Common";
 import { readBytes, readLines } from "../../Functions";
 import type { IPlyElement, IPlyHeader } from "./Header";
 import type { IProgressCallback } from "../../../Types";
@@ -108,8 +108,9 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 
 	// Find the values we need, and make the builder for them.
 	const layout = getLayout ( header );
-	const { vertex, face, edge, normal, edgeVertices } = layout;
-	const builder = new MeshBuilder ( { numVertices: vertex.count, hasNormals: ( null !== normal ) } );
+	const { vertex, face, edge, normal, color, edgeVertices } = layout;
+	const builder = new MeshBuilder ( { numVertices: vertex.count, hasNormals: ( null !== normal ),
+		colorTypes: getColorTypes ( layout ) } );
 	const { points, normals } = builder;
 
 	// The header's lines are skipped. Count them so that the data's line
@@ -154,6 +155,11 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 			normals[i    ] = parseNumber ( words[starts[normal[0]]], "nx" );
 			normals[i + 1] = parseNumber ( words[starts[normal[1]]], "ny" );
 			normals[i + 2] = parseNumber ( words[starts[normal[2]]], "nz" );
+		}
+		if ( color )
+		{
+			const [ r, g, b ] = color.map ( ( c ) => parseNumber ( words[starts[c]], vertex.properties[c].name ) );
+			builder.setColor ( recordIndex, r, g, b );
 		}
 	};
 
