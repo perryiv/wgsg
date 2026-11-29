@@ -640,7 +640,7 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 		// Get the viewer or make it if we have to.
 		getOrCreateViewer().requestRender();
 	},
-	[ id, getOrCreateViewer ] );
+	[ getOrCreateViewer, id ] );
 
 	//
 	// Called when the component mounts and unmounts.
