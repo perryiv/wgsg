@@ -16,6 +16,7 @@ import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
 import { FlatShading } from "../../../lib/src/Shaders/FlatShading";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
+import { FlatEdges } from "../../../lib/src/Shaders/FlatEdges";
 import { getPixel, makeTexture, readPixels, toPixel, type IPixels } from "../Helpers/Pixels";
 import { loseDevice } from "../Helpers/DeviceLoss";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
@@ -468,6 +469,84 @@ export function test ()
 			expectPixel ( pixelAt ( pixels, 0.7, y ), red );
 			expectPixel ( pixelAt ( pixels, 0.5, -0.75 ), red );
 			expectPixel ( pixelAt ( pixels, 0.5, 0 ), [ 0, 0, 255, 255 ] );
+		} );
+
+		it ( "Should draw the edges of a triangle strip, with each triangle facing the camera", async function ()
+		{
+			// A square from two triangles, as a strip. The diagonal between them
+			// goes through the center of the pixel at ( -h, h ), where h is half
+			// a pixel. The first point is not in the strip, so without indices
+			// the strip starts at the second one.
+			const h = ( 1 / SIZE );
+			const square = [ 9, 9, 9,   -0.6, -0.6, 0.5,   0.6, -0.6, 0.5,   -0.6, 0.6, 0.5,   0.6, 0.6, 0.5 ];
+			const strips = [
+				[ "no indices", new Arrays ( { topology: "triangle-strip", first: 1, count: 4 } ) ],
+				[ "16-bit indices", new Indexed ( { topology: "triangle-strip", indices: new Uint16Array ( [ 1, 2, 3, 4 ] ) } ) ],
+				[ "32-bit indices", new Indexed ( { topology: "triangle-strip", indices: new Uint32Array ( [ 1, 2, 3, 4 ] ) } ) ],
+			] as const;
+			for ( const [ name, primitives ] of strips )
+			{
+				const geom = new Geometry ( { points: new Float32Array ( square ), primitives } );
+				const state = FlatEdges.makeState();
+				state.addAttribute ( new ColorAttribute ( DEFAULT_DIFFUSE ) );
+				state.addAttribute ( new TwoSidedLight ( false ) );
+				geom.state = state;
+				const scene = new Group();
+				scene.addChild ( geom );
+				const pixels = await drawScene ( scene );
+
+				// Both triangles face the camera, so they're lit: the diffuse gray
+				// (0.8) plus the ambient (0.02). One facing away would only have
+				// the ambient light.
+				for ( const [ x, y ] of [ [ -0.3, -0.3 ], [ 0.3, 0.3 ] ] )
+				{
+					const gray = toPixel ( 0.82 );
+					expect ( pixelAt ( pixels, x, y ), `${name} at ${x}, ${y}` ).to.deep.equal ( [ gray, gray, gray, 255 ] );
+				}
+
+				// The diagonal between them, and the outside edges, are darker than
+				// the inside, as much as the black edge covers the pixel. Without
+				// the edges they would be the same gray.
+				const diagonal = pixelAt ( pixels, -h, h );
+				expect ( diagonal[0], `${name} diagonal [${diagonal.join ( ", " )}]` ).to.be.below ( toPixel ( 0.6 ) );
+				const side = pixelAt ( pixels, 0, -0.6 + h );
+				expect ( side[0], `${name} side [${side.join ( ", " )}]` ).to.be.below ( toPixel ( 0.6 ) );
+
+				// Outside the square is the background.
+				expectPixel ( pixelAt ( pixels, 0.8, 0.8 ), [ 0, 0, 255, 255 ] );
+			}
+		} );
+
+		it ( "Should draw a strip with edges like the same triangles in a list, drawing each one once", async function ()
+		{
+			// Semi-transparent, without depth writes, so a triangle drawn twice
+			// would be darker.
+			const square = [ 9, 9, 9,   -0.6, -0.6, 0.5,   0.6, -0.6, 0.5,   -0.6, 0.6, 0.5,   0.6, 0.6, 0.5 ];
+			const draw = async ( primitives: ( Arrays | Indexed ) ) : Promise < number[] > =>
+			{
+				const geom = new Geometry ( { points: new Float32Array ( square ), primitives } );
+				const state = FlatEdges.makeState();
+				state.addAttribute ( new ColorAttribute ( [ 1, 0.5, 0, 0.5 ] ) );
+				state.addAttribute ( new Depth ( { write: false } ) );
+				geom.state = state;
+				const scene = new Group();
+				scene.addChild ( geom );
+				return Array.from ( ( await drawScene ( scene ) ).data );
+			};
+
+			// The strip's triangles, in the order and with the corners that glTF
+			// gives them.
+			const list = await draw ( new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 1, 2, 3,   2, 4, 3 ] ) } ) );
+			const strips = [
+				new Arrays ( { topology: "triangle-strip", first: 1, count: 4 } ),
+				new Indexed ( { topology: "triangle-strip", indices: new Uint16Array ( [ 1, 2, 3, 4 ] ) } ),
+			];
+			for ( const strip of strips )
+			{
+				const pixels = await draw ( strip );
+				const different = pixels.filter ( ( value, i ) => ( value !== list[i] ) ).length;
+				expect ( different, strip.type ).to.equal ( 0 );
+			}
 		} );
 
 		it ( "Should draw lines without a state as lines", async function ()

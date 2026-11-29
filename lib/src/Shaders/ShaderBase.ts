@@ -103,6 +103,8 @@ export interface IPulledVerticesInput
 {
 	geometry: Geometry;
 	indices: ( IIndexArray | null );
+	topology: GPUPrimitiveTopology;
+	first: number;
 	key: object;
 }
 
@@ -279,7 +281,8 @@ export abstract class ShaderBase extends Base
 	 * vertices from. Only called when pullsVertices is true. Overload if needed.
 	 * @param {GPURenderPassEncoder} pass - The render pass encoder.
 	 * @param {IPulledVerticesInput} input - The geometry, its indices if any,
-	 * and an object that identifies the primitives, for caching.
+	 * the topology of its primitives, the first vertex when there are no
+	 * indices, and an object that identifies the primitives, for caching.
 	 * @returns {number | null} The value to pass as the first instance when
 	 * drawing, which tells the vertex shader how to read the indices, or null
 	 * if the vertices cannot be drawn, which is always the case here.
