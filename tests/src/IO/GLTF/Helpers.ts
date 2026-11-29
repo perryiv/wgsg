@@ -95,7 +95,10 @@ export class GltfMaker
 			this.#bytes.push ( 0 );
 		}
 		const byteOffset = this.#bytes.length;
-		this.#bytes.push ( ...bytes );
+		for ( const byte of bytes ) // Not a spread, which runs out of stack for big views.
+		{
+			this.#bytes.push ( byte );
+		}
 		const views = ( this.json.bufferViews ??= [] );
 		views.push ( { buffer: 0, byteOffset, byteLength: bytes.length, ...( byteStride ? { byteStride } : {} ) } );
 		return ( views.length - 1 );

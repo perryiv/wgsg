@@ -13,6 +13,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Array1 } from "../../../Arrays";
+import { makeIndices } from "../../../Algorithms/Indices";
 import { Geometry as BaseClass } from "./Geometry";
 import { Indexed } from "../../Primitives";
 import { Box, Sphere as MathSphere } from "../../../Math";
@@ -200,8 +201,8 @@ export class Sphere extends BaseClass
 		const ns = this.numSubdivisions;
 		const { numPoints, numIndices } = estimateSphereSizes ( ns );
 
-		// Make the arrays.
-		const indices = new Uint32Array ( numIndices );
+		// Make the arrays. The indices are 16 bits each if they fit.
+		const indices = makeIndices ( numIndices, Math.max ( 0, ( numPoints - 1 ) ) );
 		const points  = new Float32Array ( numPoints * 3 );
 		const normals = new Float32Array ( numPoints * 3 );
 

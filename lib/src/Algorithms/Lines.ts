@@ -23,6 +23,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+import { shrinkIndices, type IIndices } from "./Indices";
 import type { IVector3 } from "../Types";
 
 
@@ -53,14 +54,15 @@ const makeKey = ( p0: IVector3, p1: IVector3 ) : string =>
 //	first one and how many, which are used in order. In a strip, triangle i
 //	uses vertices i, i + 1, and i + 2, and the triangles that repeat an index
 //	have no area, so they're skipped. Which way each triangle goes around
-//	doesn't matter for its edges.
+//	doesn't matter for its edges. The line indices are 16 bits each if they
+//	fit.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
 export type ITriangleEdgeVertices = ( Uint32Array | Uint16Array | { first: number, count: number } );
 
 export const makeTriangleEdges = ( points: Float32Array, vertices: ITriangleEdgeVertices,
-	topology: ( "triangle-list" | "triangle-strip" ) = "triangle-list" ) : Uint32Array =>
+	topology: ( "triangle-list" | "triangle-strip" ) = "triangle-list" ) : IIndices =>
 {
 	// Check input.
 	if ( points.length <= 0 )
@@ -207,8 +209,9 @@ export const makeTriangleEdges = ( points: Float32Array, vertices: ITriangleEdge
 	// Help with memory use. We're done with this.
 	repeats.clear();
 
-	// This is the array of indices we wanted.
-	const answer = new Uint32Array ( lines );
+	// This is the array of indices we wanted, 16 bits each if they fit. The
+	// lines use only the vertices we checked, so none is larger.
+	const answer = shrinkIndices ( lines, largest );
 
 	// Help delete memory. We're done with this.
 	lines.length = 0;
@@ -253,7 +256,7 @@ const toArray = ( lines: readonly number[] ) : ILineIndices =>
 			largest = Math.max ( largest, a, b );
 		}
 	}
-	return ( ( largest <= 65535 ) ? new Uint16Array ( kept ) : new Uint32Array ( kept ) );
+	return shrinkIndices ( kept, largest );
 };
 
 

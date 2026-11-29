@@ -114,6 +114,23 @@ export function test ()
 			expect ( stripToLines ( [ 0, 65536 ] ) ).to.be.instanceOf ( Uint32Array );
 		} );
 
+		it ( "Should make triangle edges with 16 bit indices when they fit, and 32 bit when they don't", function ()
+		{
+			// Even when the triangles have 32-bit indices.
+			const small = makeTriangleEdges ( POINTS, new Uint32Array ( [ 0, 1, 2 ] ) );
+			expect ( small ).to.be.instanceOf ( Uint16Array );
+			expect ( getEdges ( small ) ).to.deep.equal ( [ "0-1", "0-2", "1-2" ] );
+			expect ( makeTriangleEdges ( POINTS, { first: 0, count: 3 } ) ).to.be.instanceOf ( Uint16Array );
+
+			// A triangle that uses the last of more than 65536 points.
+			const many = new Float32Array ( 3 * 65538 );
+			many.set ( [ 1, 0, 0 ], 3 * 65536 );
+			many.set ( [ 0, 1, 0 ], 3 * 65537 );
+			const big = makeTriangleEdges ( many, new Uint32Array ( [ 0, 65536, 65537 ] ) );
+			expect ( big ).to.be.instanceOf ( Uint32Array );
+			expect ( Math.max ( ...big ) ).to.equal ( 65537 );
+		} );
+
 		it ( "Should make the edges of a triangle strip, each once", function ()
 		{
 			const edges = makeTriangleEdges ( POINTS, new Uint16Array ( [ 0, 1, 2, 3, 4 ] ), "triangle-strip" );
