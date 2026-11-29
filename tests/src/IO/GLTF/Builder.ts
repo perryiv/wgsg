@@ -313,32 +313,59 @@ export function test ()
 				expect ( getIndices ( indexedLines ) ).to.deep.equal ( [ 0, 1, 1, 2, 2, 3 ] );
 			} );
 
-			it ( "Should turn line strips and loops into lists, with or without indices", async function ()
+			it ( "Should turn line loops into lists, with or without indices", async function ()
 			{
 				const SQUARE = [ 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0 ];
-				const order = [ 0, 1, 2, 3 ];
-				for ( const [ mode, expected ] of [
-					[ GLTF_LINE_STRIP, [ 0, 1,   1, 2,   2, 3 ] ],
-					[ GLTF_LINE_LOOP, [ 0, 1,   1, 2,   2, 3,   3, 0 ] ],
-				] as const )
-				{
-					// With indices, in a different order than the points.
-					const indexed = new GltfMaker();
-					const POSITION = indexed.addPoints ( SQUARE );
-					const reversed = [ 3, 2, 1, 0 ];
-					const indices = indexed.addAccessor ( reversed, GLTF_UNSIGNED_SHORT, "SCALAR" );
-					indexed.addMeshNode ( [ { attributes: { POSITION }, indices, mode } ] );
-					const geom = await readOne ( indexed.glb() );
-					expect ( geom.primitives![0].topology ).to.equal ( "line-list" );
-					expect ( getIndices ( geom ), `mode ${mode}` ).to.deep.equal ( expected.map ( ( i ) => reversed[i] ) );
+				const mode = GLTF_LINE_LOOP;
+				const expected = [ 0, 1,   1, 2,   2, 3,   3, 0 ];
 
-					// Without indices, the vertices are in order.
-					const plain = new GltfMaker();
-					plain.addMeshNode ( [ { attributes: { POSITION: plain.addPoints ( SQUARE ) }, mode } ] );
-					const flat = await readOne ( plain.glb() );
-					expect ( flat.primitives![0].topology ).to.equal ( "line-list" );
-					expect ( getIndices ( flat ).map ( ( i ) => order[i] ), `mode ${mode}` ).to.deep.equal ( expected );
-				}
+				// With indices, in a different order than the points.
+				const indexed = new GltfMaker();
+				const POSITION = indexed.addPoints ( SQUARE );
+				const reversed = [ 3, 2, 1, 0 ];
+				const indices = indexed.addAccessor ( reversed, GLTF_UNSIGNED_SHORT, "SCALAR" );
+				indexed.addMeshNode ( [ { attributes: { POSITION }, indices, mode } ] );
+				const geom = await readOne ( indexed.glb() );
+				expect ( geom.primitives![0].topology ).to.equal ( "line-list" );
+				expect ( getIndices ( geom ) ).to.deep.equal ( expected.map ( ( i ) => reversed[i] ) );
+
+				// Without indices, the vertices are in order.
+				const plain = new GltfMaker();
+				plain.addMeshNode ( [ { attributes: { POSITION: plain.addPoints ( SQUARE ) }, mode } ] );
+				const flat = await readOne ( plain.glb() );
+				expect ( flat.primitives![0].topology ).to.equal ( "line-list" );
+				expect ( getIndices ( flat ) ).to.deep.equal ( expected );
+			} );
+
+			it ( "Should keep line strips, with or without indices", async function ()
+			{
+				const SQUARE = [ 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0 ];
+				const mode = GLTF_LINE_STRIP;
+
+				// With indices, which are shared with other primitives that use
+				// the same accessor.
+				const indexed = new GltfMaker();
+				const POSITION = indexed.addPoints ( SQUARE );
+				const indices = indexed.addAccessor ( [ 3, 2, 1, 0 ], GLTF_UNSIGNED_SHORT, "SCALAR" );
+				indexed.addMeshNode ( [
+					{ attributes: { POSITION }, indices, mode },
+					{ attributes: { POSITION }, indices, mode: GLTF_LINES },
+				] );
+				const [ strip, list ] = getGeometries ( await read ( indexed.glb() ) );
+				expect ( strip.primitives![0].topology ).to.equal ( "line-strip" );
+				expect ( strip.primitives![0].stripIndexFormat ).to.equal ( "uint16" );
+				expect ( getIndices ( strip ) ).to.deep.equal ( [ 3, 2, 1, 0 ] );
+				expect ( ( strip.primitives![0] as Indexed ).indices ).to.equal ( ( list.primitives![0] as Indexed ).indices );
+
+				// Without indices, the strip uses all the points in order, even an
+				// odd number of them.
+				const plain = new GltfMaker();
+				plain.addMeshNode ( [ { attributes: { POSITION: plain.addPoints ( SQUARE.slice ( 0, 9 ) ) }, mode } ] );
+				const prims = ( await readOne ( plain.glb() ) ).primitives![0];
+				expect ( prims ).to.be.instanceOf ( Arrays );
+				expect ( prims.topology ).to.equal ( "line-strip" );
+				expect ( ( prims as Arrays ).first ).to.equal ( 0 );
+				expect ( ( prims as Arrays ).count ).to.equal ( 3 );
 			} );
 
 			it ( "Should draw points and lines without lighting, in the base color plus the emissive color", async function ()
