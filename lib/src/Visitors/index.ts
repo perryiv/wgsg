@@ -15,5 +15,6 @@
 export * from "./Cull";
 export * from "./Draw";
 export * from "./Multiply";
+export * from "./ShrinkIndices";
 export * from "./Update";
 export * from "./Visitor";

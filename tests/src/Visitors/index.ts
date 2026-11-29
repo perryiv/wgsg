@@ -15,6 +15,7 @@
 import { test as testCull } from "./Cull";
 import { test as testDraw } from "./Draw";
 import { test as testMultiply } from "./Multiply";
+import { test as testShrinkIndices } from "./ShrinkIndices";
 import { test as testVisitor } from "./Visitor";
 
 describe ( "Visitors", function ()
@@ -23,4 +24,5 @@ describe ( "Visitors", function ()
 	testMultiply();
 	testCull();
 	testDraw();
+	testShrinkIndices();
 } );
