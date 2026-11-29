@@ -10,6 +10,17 @@
 //
 //	Algorithms for lines.
 //
+//	Line strips and loops can be turned into lists of lines, two indices for
+//	each line, so that everything else (drawing and intersections) only has
+//	to handle lists. WebGPU has no loops, and strips would need more
+//	pipeline settings, so lists are also simpler to draw. The lines are in
+//	glTF's order:
+//	- Strip: line i is ( v[i], v[i + 1] ).
+//	- Loop: the same, and then a last line from the last vertex back to the
+//	  first.
+//	https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#topology-types
+//	Lines with the same vertex at both ends have no length, and are left out.
+//
 ///////////////////////////////////////////////////////////////////////////////
 
 import type { IVector3 } from "../Types";
@@ -154,3 +165,113 @@ export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array 
 	// Return the answer.
 	return answer;
 }
+
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Types used below.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+export type ILineTopology = ( "line-list" | "line-strip" | "line-loop" );
+
+// The indices of the lines' vertices, 16 or 32 bits each.
+export type ILineIndices = ( Uint16Array | Uint32Array );
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * Put the lines in an array, 16 bits each if they fit, leaving out those
+ * with the same vertex at both ends.
+ * @param {number[]} lines - Two indices for each line.
+ * @returns {ILineIndices} The indices.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+const toArray = ( lines: readonly number[] ) : ILineIndices =>
+{
+	const kept: number[] = [];
+	let largest = 0;
+	for ( let i = 0; ( i + 1 ) < lines.length; i += 2 )
+	{
+		const a = lines[i];
+		const b = lines[i + 1];
+		if ( a !== b )
+		{
+			kept.push ( a, b );
+			largest = Math.max ( largest, a, b );
+		}
+	}
+	return ( ( largest <= 65535 ) ? new Uint16Array ( kept ) : new Uint32Array ( kept ) );
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * Turn a line strip into a list of lines.
+ * @param {ArrayLike<number>} vertices - The strip's vertex indices.
+ * @returns {ILineIndices} Two indices for each line.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+export const stripToLines = ( vertices: ArrayLike<number> ) : ILineIndices =>
+{
+	const lines: number[] = [];
+	for ( let i = 0; ( i + 1 ) < vertices.length; ++i )
+	{
+		lines.push ( vertices[i], vertices[i + 1] );
+	}
+	return toArray ( lines );
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * Turn a line loop into a list of lines. It's a strip with one more line,
+ * from the last vertex back to the first.
+ * @param {ArrayLike<number>} vertices - The loop's vertex indices.
+ * @returns {ILineIndices} Two indices for each line.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+export const loopToLines = ( vertices: ArrayLike<number> ) : ILineIndices =>
+{
+	const lines: number[] = [];
+	const count = vertices.length;
+	for ( let i = 0; ( i + 1 ) < count; ++i )
+	{
+		lines.push ( vertices[i], vertices[i + 1] );
+	}
+	if ( count > 1 )
+	{
+		lines.push ( vertices[count - 1], vertices[0] );
+	}
+	return toArray ( lines );
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * Turn lines of any topology into a list of lines. A list stays the same,
+ * without the lines that have the same vertex at both ends, and without the
+ * vertex left over after the last whole line.
+ * @param {ILineTopology} topology - How the vertices make lines.
+ * @param {ArrayLike<number>} vertices - The vertex indices. For vertices
+ * without indices, use makeVertexSequence().
+ * @returns {ILineIndices} Two indices for each line.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+export const toLines = ( topology: ILineTopology, vertices: ArrayLike<number> ) : ILineIndices =>
+{
+	switch ( topology )
+	{
+		case "line-strip": return stripToLines ( vertices );
+		case "line-loop": return loopToLines ( vertices );
+		case "line-list": return toArray ( Array.from ( vertices ) );
+		default:
+		{
+			throw new Error ( `Unknown line topology '${topology as string}'` );
+		}
+	}
+};
