@@ -108,9 +108,10 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 
 	// Find the values we need, and make the builder for them.
 	const layout = getLayout ( header );
-	const { vertex, face, edge, normal, color, edgeVertices } = layout;
+	const { vertex, face, edge, normal, color, faceColor, edgeVertices, edgeColor } = layout;
 	const builder = new MeshBuilder ( { numVertices: vertex.count, hasNormals: ( null !== normal ),
-		colorTypes: getColorTypes ( layout ) } );
+		colorTypes: getColorTypes ( layout ), faceColorTypes: getColorTypes ( layout, "face" ),
+		edgeColorTypes: getColorTypes ( layout, "edge" ) } );
 	const { points, normals } = builder;
 
 	// The header's lines are skipped. Count them so that the data's line
@@ -141,6 +142,18 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 	// Reused for each record.
 	const starts: number[] = [];
 	const faceIndices: number[] = [];
+	const partColor = [ 0, 0, 0 ];
+
+	// Read the red, green, and blue of a face or edge into the array above.
+	const readPartColor = ( words: string[], element: Readonly<IPlyElement>, positions: readonly [ number, number, number ] ) =>
+	{
+		for ( let i = 0; i < 3; ++i )
+		{
+			const p = positions[i];
+			partColor[i] = parseNumber ( words[starts[p]], element.properties[p].name );
+		}
+		return partColor;
+	};
 
 	// Read one record of the vertex element.
 	const readVertex = ( words: string[] ) =>
@@ -174,7 +187,7 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 		{
 			faceIndices[i] = parseNumber ( words[start + 1 + i], name );
 		}
-		builder.addFace ( faceIndices, count );
+		builder.addFace ( faceIndices, count, ( faceColor ? readPartColor ( words, face, faceColor ) : null ) );
 	};
 
 	// Read one record of the edge element. The builder checks the indices.
@@ -183,7 +196,7 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 		findStarts ( words, edge, starts );
 		const a = parseNumber ( words[starts[vertex1]], "vertex1" );
 		const b = parseNumber ( words[starts[vertex2]], "vertex2" );
-		builder.addEdge ( a, b );
+		builder.addEdge ( a, b, ( edgeColor ? readPartColor ( words, edge, edgeColor ) : null ) );
 	};
 
 	// Called for each line of the file.

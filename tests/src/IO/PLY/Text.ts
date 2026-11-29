@@ -383,6 +383,54 @@ export function test ()
 				}
 			} );
 
+		it ( "Should read the face and edge colors, which win over the vertex colors", async function ()
+		{
+			const lines = [
+				"ply",
+				"format ascii 1.0",
+				"element vertex 4",
+				...XYZ,
+				"property uchar red",
+				"property uchar green",
+				"property uchar blue",
+				"element face 2",
+				"property uchar red",
+				"property list uchar int vertex_indices",
+				"property uchar green",
+				"property uchar blue",
+				"element edge 1",
+				"property float diffuse_red",
+				"property float diffuse_green",
+				"property float diffuse_blue",
+				"property int vertex1",
+				"property int vertex2",
+				"end_header",
+				"0 0 0 9 9 9",
+				"1 0 0 9 9 9",
+				"1 1 0 9 9 9",
+				"0 1 0 9 9 9",
+				"255 3 0 1 2 0 51",
+				"0 3 0 2 3 102 255",
+				"1 0 0.2 1 3",
+			];
+			const scene = await read ( makeFile ( lines ) );
+			const [ triangles, edges ] = getGeometries ( scene );
+			expect ( getTriangles ( scene ) ).to.deep.equal ( SQUARE_TRIANGLES );
+			expect ( getLines ( scene ) ).to.deep.equal ( [ [ 1, 0, 0,  0, 1, 0 ] ] );
+
+			// The faces share vertices 0 and 2, which have a copy for each color.
+			expect ( triangles.points!.values!.length ).to.equal ( 18 );
+			const first = Color.sRGBToLinear ( [ 1, 0, 0.2, 1 ] );
+			const second = Color.sRGBToLinear ( [ 0, 0.4, 1, 1 ] );
+			const edge = Color.sRGBToLinear ( [ 1, 0, 0.2, 1 ] );
+			const expected = [ first, first, first, second, second, second ].flat();
+			const actual = Array.from ( triangles.colors!.values! );
+			expect ( actual.length ).to.equal ( expected.length );
+			expected.forEach ( ( value, i ) => expect ( actual[i] ).to.be.closeTo ( value, 1e-6 ) );
+			const edgeColors = Array.from ( edges.colors!.values! );
+			[ ...edge, ...edge ].forEach ( ( value, i ) => expect ( edgeColors[i] ).to.be.closeTo ( value, 1e-6 ) );
+		} );
+
 		it ( "Should accept Windows line endings, tabs, extra spaces, and empty lines", async function ()
 		{
 			const lines = makeLines ( SQUARE, SQUARE_FACES );
@@ -511,6 +559,17 @@ export function test ()
 					"property uchar red", "property uchar green", "property uchar blue", "end_header", "0 0 0 1 two 3" ];
 				expect ( await getMessage ( colors ) ).to.equal (
 					"Error reading PLY file: Invalid value 'two' for property 'green', in vertex 0 on line 11 of the PLY file" );
+
+				const faceColors = makeLines ( SQUARE, [ "3 0 1 2 1 2 three" ] );
+				faceColors.splice ( 8, 0, "property uchar red", "property uchar green", "property uchar blue" );
+				expect ( await getMessage ( faceColors ) ).to.equal (
+					"Error reading PLY file: Invalid value 'three' for property 'blue', in face 0 on line 17 of the PLY file" );
+
+				const edgeColors = [ "ply", "format ascii 1.0", "element vertex 2", ...XYZ, "element edge 1", "property int vertex1",
+					"property int vertex2", "property float red", "property float green", "property float blue", "end_header",
+					"0 0 0", "1 0 0", "0 1 0.5 NaN 1" ];
+				expect ( await getMessage ( edgeColors ) ).to.equal (
+					"Error reading PLY file: Invalid value 'NaN' for property 'green', in edge 0 on line 16 of the PLY file" );
 			} );
 
 			it ( "Should reject a record with too few or too many values", async function ()

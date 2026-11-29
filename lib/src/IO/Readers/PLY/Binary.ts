@@ -109,9 +109,10 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 
 	// Find the values we need, and make the builder for them.
 	const layout = getLayout ( header );
-	const { vertex, face, edge, normal, color, edgeVertices } = layout;
+	const { vertex, face, edge, normal, color, faceColor, edgeVertices, edgeColor } = layout;
 	const builder = new MeshBuilder ( { numVertices: vertex.count, hasNormals: ( null !== normal ),
-		colorTypes: getColorTypes ( layout ) } );
+		colorTypes: getColorTypes ( layout ), faceColorTypes: getColorTypes ( layout, "face" ),
+		edgeColorTypes: getColorTypes ( layout, "edge" ) } );
 	const { points, normals } = builder;
 
 	// Where we are in the data.
@@ -122,9 +123,30 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 	// Reused for each face.
 	const faceIndices: number[] = [];
 
-	// The values kept from each record: the point, then the normal and the
-	// color if there are any.
+	// The values kept from each record: for a vertex, the point, then the
+	// normal and the color if there are any; for a face, its color; and for
+	// an edge, its two vertices, then its color.
 	const values = new Float64Array ( 9 );
+
+	// The color of a face or edge, reused for each one.
+	const partColor = new Float64Array ( 3 );
+
+	/**
+	 * Copy the red, green, and blue of a face or edge from the values, making
+	 * sure they're finite.
+	 * @param {IPlyElement} element The element.
+	 * @param {number[]} positions The positions of the color properties.
+	 * @param {number} first Where the color starts in the values.
+	 * @returns {Float64Array} The color.
+	 */
+	const getPartColor = ( element: Readonly<IPlyElement>, positions: readonly number[], first: number ) : Float64Array =>
+	{
+		for ( let i = 0; i < 3; ++i )
+		{
+			partColor[i] = checkFinite ( values[first + i], element.properties[positions[i]].name );
+		}
+		return partColor;
+	};
 
 	/**
 	 * Make the reader for records of the element that walks through its
@@ -282,11 +304,17 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 		}
 		if ( face && ( element === face ) )
 		{
-			return makeWalkingReader ( face, [], layout.faceIndices, () => { builder.addFace ( faceIndices ); } );
+			return makeWalkingReader ( face, ( faceColor ?? [] ), layout.faceIndices, () =>
+			{
+				builder.addFace ( faceIndices, faceIndices.length, ( faceColor ? getPartColor ( face, faceColor, 0 ) : null ) );
+			} );
 		}
 		if ( edge && edgeVertices && ( element === edge ) )
 		{
-			return makeWalkingReader ( edge, edgeVertices, -1, () => { builder.addEdge ( values[0], values[1] ); } );
+			return makeWalkingReader ( edge, [ ...edgeVertices, ...( edgeColor ?? [] ) ], -1, () =>
+			{
+				builder.addEdge ( values[0], values[1], ( edgeColor ? getPartColor ( edge, edgeColor, 2 ) : null ) );
+			} );
 		}
 		const size = getRecordSize ( element );
 		if ( null !== size )

@@ -346,6 +346,40 @@ export function test ()
 			}
 		} );
 
+		it ( "Should read the face and edge colors, which win over the vertex colors", async function ()
+		{
+			const lines = [ "element vertex 4", "property float x", "property float y", "property float z",
+				"property uchar red", "property uchar green", "property uchar blue",
+				"element face 2", "property ushort green", "property list uchar int vertex_indices", "property ushort blue", "property ushort red",
+				"element edge 1", "property int vertex1", "property double diffuse_red", "property int vertex2",
+				"property double diffuse_green", "property double diffuse_blue" ];
+			const vertex = ( xyz: number[] ) : IValue[] => [ ...floats ( xyz ), [ "uchar", 9 ], [ "uchar", 9 ], [ "uchar", 9 ] ];
+			const values: IValue[] = [
+				...vertex ( [ 0, 0, 0 ] ), ...vertex ( [ 1, 0, 0 ] ), ...vertex ( [ 1, 1, 0 ] ), ...vertex ( [ 0, 1, 0 ] ),
+				[ "ushort", 0 ], ...face ( [ 0, 1, 2 ] ), [ "ushort", 13107 ], [ "ushort", 65535 ],
+				[ "ushort", 26214 ], ...face ( [ 0, 2, 3 ] ), [ "ushort", 65535 ], [ "ushort", 0 ],
+				[ "int", 1 ], [ "double", 1 ], [ "int", 3 ], [ "double", 0 ], [ "double", 0.2 ],
+			];
+			const first = Color.sRGBToLinear ( [ 1, 0, 0.2, 1 ] );
+			const second = Color.sRGBToLinear ( [ 0, 0.4, 1, 1 ] );
+			const expected = [ first, first, first, second, second, second ].flat();
+			for ( const little of [ true, false ] )
+			{
+				const scene = await read ( makeFile ( lines, values, little ) );
+				expect ( getTriangles ( scene ) ).to.deep.equal ( SQUARE_TRIANGLES );
+				expect ( getLines ( scene ) ).to.deep.equal ( [ [ 1, 0, 0,  0, 1, 0 ] ] );
+				const [ triangles, edges ] = getGeometries ( scene );
+
+				// The faces share vertices 0 and 2, which have a copy for each color.
+				expect ( triangles.points!.values!.length ).to.equal ( 18 );
+				const actual = Array.from ( triangles.colors!.values! );
+				expect ( actual.length ).to.equal ( expected.length );
+				expected.forEach ( ( value, i ) => expect ( actual[i] ).to.be.closeTo ( value, 1e-6 ) );
+				const edgeColors = Array.from ( edges.colors!.values! );
+				[ ...first, ...first ].forEach ( ( value, i ) => expect ( edgeColors[i] ).to.be.closeTo ( value, 1e-6 ) );
+			}
+		} );
+
 		it ( "Should read every type, lists anywhere, polygons, and skip other elements", async function ()
 		{
 			for ( const little of [ true, false ] )
@@ -561,6 +595,15 @@ export function test ()
 				const colors = [ ...LUCY_LINES ( 1, 0 ).slice ( 0, 4 ), "property float red", "property float green", "property float blue" ];
 				expect ( await getMessage ( makeFile ( colors, floats ( [ 0, 0, 0, 1, NaN, 1 ] ) ) ) ).to.include (
 					"Invalid value 'NaN' for property 'green', in vertex 0" );
+
+				// A face's and an edge's color.
+				const rgb = [ "property float red", "property float green", "property float blue" ];
+				const faceColors = [ ...LUCY_LINES ( 4, 1 ), ...rgb ];
+				expect ( await getMessage ( makeFile ( faceColors, [ ...floats ( SQUARE ), ...face ( [ 0, 1, 2 ] ), ...floats ( [ 1, 1, Infinity ] ) ] ) ) ).to.include (
+					"Invalid value 'Infinity' for property 'blue', in face 0" );
+				const edgeColors = [ ...LUCY_LINES ( 4, 0 ), "element edge 1", "property int vertex1", "property int vertex2", ...rgb ];
+				expect ( await getMessage ( makeFile ( edgeColors, [ ...floats ( SQUARE ), [ "int", 0 ], [ "int", 1 ], ...floats ( [ NaN, 1, 1 ] ) ] ) ) ).to.include (
+					"Invalid value 'NaN' for property 'red', in edge 0" );
 			} );
 
 			it ( "Should reject a negative list count", async function ()
