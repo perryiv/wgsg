@@ -125,15 +125,16 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 
 	// The values kept from each record: for a vertex, the point, then the
 	// normal and the color if there are any; for a face, its color; and for
-	// an edge, its two vertices, then its color.
-	const values = new Float64Array ( 9 );
+	// an edge, its two vertices, then its color. A color can have an alpha.
+	const values = new Float64Array ( 10 );
 
-	// The color of a face or edge, reused for each one.
-	const partColor = new Float64Array ( 3 );
+	// The color of a face or edge, reused for each one: three for the red,
+	// green, and blue, or four with the alpha.
+	const partColors = [ new Float64Array ( 3 ), new Float64Array ( 4 ) ];
 
 	/**
-	 * Copy the red, green, and blue of a face or edge from the values, making
-	 * sure they're finite.
+	 * Copy the red, green, and blue of a face or edge from the values, and
+	 * the alpha if there is one, making sure they're finite.
 	 * @param {IPlyElement} element The element.
 	 * @param {number[]} positions The positions of the color properties.
 	 * @param {number} first Where the color starts in the values.
@@ -141,7 +142,8 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 	 */
 	const getPartColor = ( element: Readonly<IPlyElement>, positions: readonly number[], first: number ) : Float64Array =>
 	{
-		for ( let i = 0; i < 3; ++i )
+		const partColor = partColors[positions.length - 3];
+		for ( let i = 0; i < positions.length; ++i )
 		{
 			partColor[i] = checkFinite ( values[first + i], element.properties[positions[i]].name );
 		}
@@ -251,7 +253,8 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 				builder.setColor ( recordIndex,
 					checkFinite ( values[c], names[c] ),
 					checkFinite ( values[c + 1], names[c + 1] ),
-					checkFinite ( values[c + 2], names[c + 2] ) );
+					checkFinite ( values[c + 2], names[c + 2] ),
+					( ( 4 === color.length ) ? checkFinite ( values[c + 3], names[c + 3] ) : undefined ) );
 			}
 		};
 

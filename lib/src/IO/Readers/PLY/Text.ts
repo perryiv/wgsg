@@ -17,7 +17,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Cancelled } from "../../Cancelled";
-import { getColorTypes, getLayout, MeshBuilder } from "./Common";
+import { getColorTypes, getLayout, MeshBuilder, type IPlyColorPositions } from "./Common";
 import { readBytes, readLines } from "../../Functions";
 import type { IPlyElement, IPlyHeader } from "./Header";
 import type { IProgressCallback } from "../../../Types";
@@ -142,12 +142,14 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 	// Reused for each record.
 	const starts: number[] = [];
 	const faceIndices: number[] = [];
-	const partColor = [ 0, 0, 0 ];
+	const partColor: number[] = [];
 
-	// Read the red, green, and blue of a face or edge into the array above.
-	const readPartColor = ( words: string[], element: Readonly<IPlyElement>, positions: readonly [ number, number, number ] ) =>
+	// Read the red, green, and blue of a face or edge, and the alpha if
+	// there is one, into the array above.
+	const readPartColor = ( words: string[], element: Readonly<IPlyElement>, positions: Readonly<IPlyColorPositions> ) =>
 	{
-		for ( let i = 0; i < 3; ++i )
+		partColor.length = positions.length;
+		for ( let i = 0; i < positions.length; ++i )
 		{
 			const p = positions[i];
 			partColor[i] = parseNumber ( words[starts[p]], element.properties[p].name );
@@ -171,8 +173,8 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 		}
 		if ( color )
 		{
-			const [ r, g, b ] = color.map ( ( c ) => parseNumber ( words[starts[c]], vertex.properties[c].name ) );
-			builder.setColor ( recordIndex, r, g, b );
+			const [ r, g, b, a ] = color.map ( ( c ) => parseNumber ( words[starts[c]], vertex.properties[c].name ) );
+			builder.setColor ( recordIndex, r, g, b, a );
 		}
 	};
 
