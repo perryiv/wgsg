@@ -14,7 +14,7 @@
 
 import { IVector4 } from "../Types";
 import { Line } from "../Math";
-import { makeTriangleEdges } from "../Algorithms";
+import { makeTriangleEdges, toTriangles } from "../Algorithms";
 import { Multiply as BaseClass } from "../Visitors/Multiply";
 import { SolidColor } from "../Shaders";
 import { Color as ColorTool } from "../Math/Color";
@@ -85,8 +85,9 @@ export const buildLine = ( { line, color }: { line: Readonly<Line>, color?: IVec
 
 ///////////////////////////////////////////////////////////////////////////////
 /**
- * Given a geometry with one triangle-list, with or without indices, return
- * a geometry with an indexed line-list for the triangle edges.
+ * Given a geometry with one triangle list or strip, with or without
+ * indices, return a geometry with an indexed line list for the triangle
+ * edges. A strip is turned into a list first.
  * @param {Geometry} geom The input geometry.
  * @returns {(Geometry | null)} The new geometry or null on failure.
  */
@@ -137,8 +138,9 @@ export const buildTriangleEdges = ( geom: Geometry ) : ( Geometry | null ) =>
 	// Shortcut.
 	const prim = prims[0];
 
-	// TODO: For now we only handle triangle-lists.
-	if ( "triangle-list" !== prim.topology )
+	// We handle triangle lists and strips.
+	const { topology } = prim;
+	if ( ( "triangle-list" !== topology ) && ( "triangle-strip" !== topology ) )
 	{
 		return null;
 	}
@@ -157,6 +159,12 @@ export const buildTriangleEdges = ( geom: Geometry ) : ( Geometry | null ) =>
 		triIndices = made;
 	}
 
+	// Turn a strip into a list, without the triangles that have no area.
+	if ( triIndices && ( "triangle-strip" === topology ) )
+	{
+		triIndices = toTriangles ( topology, triIndices );
+	}
+
 	// Make sure.
 	if ( !triIndices )
 	{
@@ -169,7 +177,7 @@ export const buildTriangleEdges = ( geom: Geometry ) : ( Geometry | null ) =>
 		return null;
 	}
 
-	// This should be true because it's a list of triangles, not a strip.
+	// This should be true because it's a list of triangles now.
 	if ( 0 !== ( triIndices.length % 3 ) )
 	{
 		return null;
