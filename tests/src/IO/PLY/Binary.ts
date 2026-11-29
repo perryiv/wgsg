@@ -19,7 +19,8 @@ import { readBinary } from "../../../../lib/src/IO/Readers/PLY/Binary";
 import { readHeader } from "../../../../lib/src/IO/Readers/PLY/Header";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
 import { PhongShading } from "../../../../lib/src/Shaders/PhongShading";
-import { Geometry, Group, Indexed, Node as SceneNode } from "../../../../lib/src/Scene";
+import { SolidColor } from "../../../../lib/src/Shaders/SolidColor";
+import { Arrays, Geometry, Group, Indexed, Node as SceneNode } from "../../../../lib/src/Scene";
 import type { IProgressCallback } from "../../../../lib/src/Types";
 
 
@@ -140,11 +141,39 @@ const getTriangles = ( scene: SceneNode ) : number[][] =>
 	const answer: number[][] = [];
 	for ( const geom of getGeometries ( scene ) )
 	{
+		if ( "triangle-list" !== geom.primitives![0].topology )
+		{
+			continue;
+		}
 		const points = Array.from ( geom.points!.values! );
 		const indices = Array.from ( ( geom.primitives![0] as Indexed ).indices!.values! );
 		for ( let i = 0; i < indices.length; i += 3 )
 		{
 			answer.push ( indices.slice ( i, i + 3 ).map ( ( v ) => points.slice ( v * 3, v * 3 + 3 ) ).flat() );
+		}
+	}
+	return answer;
+};
+
+/**
+ * Get the lines in the scene as their end points, in order.
+ * @param {SceneNode} scene The scene.
+ * @returns {number[][]} Each line as [ x0, y0, z0, x1, y1, z1 ].
+ */
+const getLines = ( scene: SceneNode ) : number[][] =>
+{
+	const answer: number[][] = [];
+	for ( const geom of getGeometries ( scene ) )
+	{
+		if ( "line-list" !== geom.primitives![0].topology )
+		{
+			continue;
+		}
+		const points = Array.from ( geom.points!.values! );
+		const indices = Array.from ( ( geom.primitives![0] as Indexed ).indices!.values! );
+		for ( let i = 0; i < indices.length; i += 2 )
+		{
+			answer.push ( indices.slice ( i, i + 2 ).map ( ( v ) => points.slice ( v * 3, v * 3 + 3 ) ).flat() );
 		}
 	}
 	return answer;
@@ -290,12 +319,18 @@ export function test ()
 		{
 			for ( const little of [ true, false ] )
 			{
-				expect ( getTriangles ( await read ( makeEverythingFile ( little ) ) ) ).to.deep.equal ( SQUARE_TRIANGLES );
+				const scene = await read ( makeEverythingFile ( little ) );
+				expect ( getTriangles ( scene ) ).to.deep.equal ( SQUARE_TRIANGLES );
+				expect ( getLines ( scene ) ).to.deep.equal ( [ [ 0, 0, 0,  1, 0, 0 ] ] );
 			}
 		} );
 
 		it ( "Should read the same thing with any chunk size", async function ()
 		{
+			// It reads the file once for each chunk size, a few hundred times,
+			// which takes longer than the default limit.
+			this.timeout ( 10000 );
+
 			for ( const little of [ true, false ] )
 			{
 				const file = makeEverythingFile ( little );
@@ -306,11 +341,42 @@ export function test ()
 					const calls: number[] = [];
 					const scene = await readBinary ( file, header, ( value ) => { calls.push ( value ); return true; }, chunkSize );
 					expect ( getTriangles ( scene ) ).to.deep.equal ( SQUARE_TRIANGLES );
+					expect ( getLines ( scene ) ).to.deep.equal ( [ [ 0, 0, 0,  1, 0, 0 ] ] );
 
 					// The progress only goes up, and ends at the size.
 					calls.forEach ( ( value, i ) => expect ( value ).to.be.at.least ( calls[i - 1] ?? 0 ) );
 					expect ( calls[calls.length - 1] ).to.equal ( file.size );
 				}
+			}
+		} );
+
+		it ( "Should read the edges as lines, without lighting", async function ()
+		{
+			const lines = [ "element vertex 4", "property float x", "property float y", "property float z",
+				"element edge 2", "property uchar red", "property uint vertex1", "property short vertex2" ];
+			const values: IValue[] = [ ...floats ( SQUARE ), [ "uchar", 255 ], [ "uint", 0 ], [ "short", 1 ], [ "uchar", 0 ], [ "uint", 3 ], [ "short", 2 ] ];
+			for ( const little of [ true, false ] )
+			{
+				const scene = await read ( makeFile ( lines, values, little ) );
+				expect ( getLines ( scene ) ).to.deep.equal ( [ [ 0, 0, 0,  1, 0, 0 ], [ 0, 1, 0,  1, 1, 0 ] ] );
+				expect ( getGeometries ( scene )[0].state!.shader ).to.equal ( SolidColor.instance );
+			}
+		} );
+
+		it ( "Should read a file without faces or edges as points, even with zero faces", async function ()
+		{
+			const withFaces = makeFile ( LUCY_LINES ( 4, 0 ), floats ( SQUARE ) );
+			const without = makeFile ( [ "element vertex 4", "property float x", "property float y", "property float z" ], floats ( SQUARE ) );
+			for ( const file of [ withFaces, without ] )
+			{
+				const geometries = getGeometries ( await read ( file ) );
+				expect ( geometries.length ).to.equal ( 1 );
+				const prims = geometries[0].primitives![0];
+				expect ( prims ).to.be.instanceOf ( Arrays );
+				expect ( prims.topology ).to.equal ( "point-list" );
+				expect ( ( prims as Arrays ).count ).to.equal ( 4 );
+				expect ( Array.from ( geometries[0].points!.values! ) ).to.deep.equal ( SQUARE );
+				expect ( geometries[0].state!.shader ).to.equal ( SolidColor.instance );
 			}
 		} );
 
@@ -430,6 +496,17 @@ export function test ()
 				expect ( await getMessage ( file ) ).to.equal (
 					"Error reading PLY file: PLY face has vertex index -1, but there are 4 vertices, " +
 					`in face 1 at byte ${header.dataOffset + 61} of the PLY file` );
+			} );
+
+			it ( "Should reject an edge index that is not a vertex, with where it is", async function ()
+			{
+				const lines = [ "element vertex 4", "property float x", "property float y", "property float z",
+					"element edge 2", "property int vertex1", "property int vertex2" ];
+				const file = makeFile ( lines, [ ...floats ( SQUARE ), [ "int", 0 ], [ "int", 1 ], [ "int", 2 ], [ "int", 7 ] ] );
+				const header = await readHeader ( file );
+				expect ( await getMessage ( file ) ).to.equal (
+					"Error reading PLY file: PLY edge has vertex index 7, but there are 4 vertices, " +
+					`in edge 1 at byte ${header.dataOffset + 56} of the PLY file` );
 			} );
 
 			it ( "Should reject a point that is not finite", async function ()

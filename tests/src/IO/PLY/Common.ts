@@ -17,7 +17,8 @@ import { expect } from "chai";
 import { DEVELOPER_BUILD } from "../../../../lib/src/Tools/Environment";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
 import { PhongShading } from "../../../../lib/src/Shaders/PhongShading";
-import { ColorAttribute, Geometry, Group, Indexed } from "../../../../lib/src/Scene";
+import { SolidColor } from "../../../../lib/src/Shaders/SolidColor";
+import { Arrays, ColorAttribute, Geometry, Group, Indexed } from "../../../../lib/src/Scene";
 import {
 	getLayout,
 	MeshBuilder,
@@ -193,6 +194,8 @@ export function test ()
 					"property float y",
 					"property float nx",
 					"element edge 0",
+					"property uchar red",
+					"property int vertex2",
 					"property int vertex1",
 					"element face 1",
 					"property uchar flags",
@@ -202,6 +205,24 @@ export function test ()
 				expect ( [ layout.x, layout.y, layout.z ] ).to.deep.equal ( [ 3, 5, 1 ] );
 				expect ( layout.normal ).to.deep.equal ( [ 6, 4, 2 ] );
 				expect ( layout.faceIndices ).to.equal ( 1 );
+				expect ( layout.edgeVertices ).to.deep.equal ( [ 2, 1 ] );
+			} );
+
+			it ( "Should find the edges, and need neither faces nor edges", function ()
+			{
+				const xyz = [ "element vertex 3", "property float x", "property float y", "property float z" ];
+				const edges = makeHeader ( [ ...xyz, "element edge 1", "property int vertex1", "property int vertex2" ] );
+				const layout = getLayout ( edges );
+				expect ( layout.edge ).to.equal ( edges.elements[1] );
+				expect ( layout.edgeVertices ).to.deep.equal ( [ 0, 1 ] );
+				expect ( layout.face ).to.be.null;
+				expect ( layout.faceIndices ).to.equal ( -1 );
+
+				// A point cloud.
+				const points = getLayout ( makeHeader ( xyz ) );
+				expect ( points.face ).to.be.null;
+				expect ( points.edge ).to.be.null;
+				expect ( points.edgeVertices ).to.be.null;
 			} );
 
 			it ( "Should not use the normals unless all three are there", function ()
@@ -221,7 +242,6 @@ export function test ()
 					"PLY property 'x' of element 'vertex' should be a number, not a list" );
 				expect ( getLayoutError ( [ "element vertex 1", ...xyz, "property list uchar float nx", ...FACES ] ) ).to.equal (
 					"PLY property 'nx' of element 'vertex' should be a number, not a list" );
-				expect ( getLayoutError ( [ "element vertex 1", ...xyz ] ) ).to.include ( "has no 'face' element" );
 				expect ( getLayoutError ( [ ...FACES, "element vertex 1", ...xyz ] ) ).to.equal (
 					"The PLY faces come before the vertices, which is not supported" );
 				expect ( getLayoutError ( [ "element vertex 1", ...xyz, "element face 1", "property list uchar int corners" ] ) ).to.equal (
@@ -230,6 +250,24 @@ export function test ()
 					"PLY property 'vertex_indices' of element 'face' should be a list" );
 				expect ( getLayoutError ( [ "element vertex 1", ...xyz, "element face 1", "property list uchar float vertex_indices" ] ) ).to.equal (
 					"PLY property 'vertex_indices' of element 'face' should be a list of integers" );
+			} );
+
+			it ( "Should reject edges without what they need", function ()
+			{
+				const vertices = [ "element vertex 1", "property float x", "property float y", "property float z" ];
+				const edge = ( ...properties: string[] ) => [ "element edge 1", ...properties ];
+				expect ( getLayoutError ( [ ...edge ( "property int vertex1", "property int vertex2" ), ...vertices ] ) ).to.equal (
+					"The PLY edges come before the vertices, which is not supported" );
+				expect ( getLayoutError ( [ ...vertices, ...edge ( "property int vertex2" ) ] ) ).to.equal (
+					"The PLY edges have no 'vertex1' property" );
+				expect ( getLayoutError ( [ ...vertices, ...edge ( "property int vertex1" ) ] ) ).to.equal (
+					"The PLY edges have no 'vertex2' property" );
+				expect ( getLayoutError ( [ ...vertices, ...edge ( "property list uchar int vertex1", "property int vertex2" ) ] ) ).to.equal (
+					"PLY property 'vertex1' of element 'edge' should be a number, not a list" );
+				expect ( getLayoutError ( [ ...vertices, ...edge ( "property int vertex1", "property float vertex2" ) ] ) ).to.equal (
+					"PLY property 'vertex2' of element 'edge' should be an integer" );
+				expect ( getLayoutError ( [ ...vertices, ...edge ( "property double vertex1", "property int vertex2" ) ] ) ).to.equal (
+					"PLY property 'vertex1' of element 'edge' should be an integer" );
 			} );
 		} );
 
@@ -319,12 +357,121 @@ export function test ()
 				expect ( getGeometries ( builder.finish() ) ).to.deep.equal ( [] );
 			} );
 
-			it ( "Should make an empty group when there are no faces", function ()
+			it ( "Should make an empty group when there are no vertices", function ()
 			{
 				const builder = new MeshBuilder ( { numVertices: 0, hasNormals: false } );
 				const scene = builder.finish();
 				expect ( scene ).to.be.instanceOf ( Group );
 				expect ( getGeometries ( scene ) ).to.deep.equal ( [] );
+			} );
+
+			it ( "Should draw all the vertices as points when there are no faces or edges", function ()
+			{
+				const builder = makeBuilder ( STRIP );
+				const geometries = getGeometries ( builder.finish() );
+				expect ( geometries.length ).to.equal ( 1 );
+				const [ geom ] = geometries;
+				const prims = geom.primitives![0];
+				expect ( prims ).to.be.instanceOf ( Arrays );
+				expect ( prims.topology ).to.equal ( "point-list" );
+				expect ( ( prims as Arrays ).first ).to.equal ( 0 );
+				expect ( ( prims as Arrays ).count ).to.equal ( 6 );
+				expect ( geom.state!.shader ).to.equal ( SolidColor.instance );
+
+				// They fit in one geometry, so it uses the array of all the points,
+				// without a copy.
+				expect ( geom.points!.values ).to.equal ( builder.points );
+			} );
+
+			it ( "Should split the points into geometries with at most the most vertices", function ()
+			{
+				const builder = makeBuilder ( STRIP, { normals: STRIP, maxVertices: 4 } );
+				const geometries = getGeometries ( builder.finish() );
+				expect ( geometries.map ( ( g ) => ( g.primitives![0] as Arrays ).count ) ).to.deep.equal ( [ 4, 2 ] );
+				expect ( geometries.flatMap ( ( g ) => Array.from ( g.points!.values! ) ) ).to.deep.equal ( STRIP );
+
+				// The points are drawn without lighting, so they don't need normals.
+				geometries.forEach ( ( g ) => expect ( g.normals ).to.be.null );
+				expect ( geometries[0].state ).to.equal ( geometries[1].state );
+			} );
+
+			it ( "Should not draw the points when there are faces or edges, even ones that can't be drawn", function ()
+			{
+				const faces = makeBuilder ( STRIP );
+				faces.addFace ( [ 0, 1 ] );
+				expect ( getGeometries ( faces.finish() ) ).to.deep.equal ( [] );
+
+				const edges = makeBuilder ( STRIP );
+				edges.addEdge ( 0, 1 );
+				const geometries = getGeometries ( edges.finish() );
+				expect ( geometries.map ( ( g ) => g.primitives![0].topology ) ).to.deep.equal ( [ "line-list" ] );
+			} );
+
+			it ( "Should make lines from the edges, without lighting, and with only the vertices they use", function ()
+			{
+				const builder = makeBuilder ( STRIP, { normals: STRIP } );
+				builder.addEdge ( 0, 1 );
+				builder.addEdge ( 1, 4 );
+				builder.addEdge ( 4, 0 );
+				const [ geom ] = getGeometries ( builder.finish() );
+				const prims = geom.primitives![0] as Indexed;
+				expect ( prims.topology ).to.equal ( "line-list" );
+				expect ( Array.from ( prims.indices!.values! ) ).to.deep.equal ( [ 0, 1,   1, 2,   2, 0 ] );
+				expect ( Array.from ( geom.points!.values! ) ).to.deep.equal ( [ 0, 0, 0,   1, 0, 0,   1, 1, 0 ] );
+				expect ( geom.normals ).to.be.null;
+				expect ( geom.state!.shader ).to.equal ( SolidColor.instance );
+			} );
+
+			it ( "Should make lines and triangles in their own geometries", function ()
+			{
+				const builder = makeBuilder ( STRIP );
+				builder.addFace ( [ 0, 1, 3 ] );
+				builder.addEdge ( 1, 2 );
+				const geometries = getGeometries ( builder.finish() );
+				expect ( geometries.map ( ( g ) => g.primitives![0].topology ) ).to.deep.equal ( [ "triangle-list", "line-list" ] );
+				expect ( geometries[0].state!.shader ).to.equal ( FlatShading.instance );
+				expect ( geometries[1].state!.shader ).to.equal ( SolidColor.instance );
+			} );
+
+			it ( "Should split the lines into geometries with at most the most vertices", function ()
+			{
+				// Five lines along the strip's edges use all six points. At most four
+				// in a geometry means two geometries.
+				const builder = makeBuilder ( STRIP, { maxVertices: 4 } );
+				const edges = [ [ 0, 1 ], [ 1, 2 ], [ 3, 4 ], [ 4, 5 ], [ 0, 3 ] ];
+				edges.forEach ( ( [ a, b ] ) => builder.addEdge ( a, b ) );
+				const geometries = getGeometries ( builder.finish() );
+				expect ( geometries.length ).to.equal ( 2 );
+
+				// The same lines, wherever they ended up.
+				const lines = geometries.flatMap ( ( g ) =>
+				{
+					const points = Array.from ( g.points!.values! );
+					expect ( points.length ).to.be.at.most ( 4 * 3 );
+					const indices = Array.from ( ( g.primitives![0] as Indexed ).indices!.values! );
+					const answer: string[] = [];
+					for ( let i = 0; i < indices.length; i += 2 )
+					{
+						answer.push ( [ indices[i], indices[i + 1] ].map ( ( v ) => points.slice ( v * 3, v * 3 + 3 ).join ( "," ) ).join ( " " ) );
+					}
+					return answer;
+				} );
+				const expected = edges.map ( ( [ a, b ] ) => [ a, b ].map ( ( v ) => STRIP.slice ( v * 3, v * 3 + 3 ).join ( "," ) ).join ( " " ) );
+				expect ( lines ).to.deep.equal ( expected );
+			} );
+
+			it ( "Should reject an edge index that is not a vertex", function ()
+			{
+				const builder = makeBuilder ( STRIP );
+				for ( const bad of [ -1, 6, 1.5, NaN, Infinity ] )
+				{
+					expect ( getError ( () => builder.addEdge ( 0, bad ) ) ).to.equal (
+						`PLY edge has vertex index ${bad}, but there are 6 vertices` );
+					expect ( getError ( () => builder.addEdge ( bad, 0 ) ) ).to.include ( `index ${bad}` );
+				}
+
+				// Nothing should have been added.
+				expect ( getGeometries ( builder.finish() ) ).to.deep.equal ( [] );
 			} );
 
 			it ( "Should split into geometries with at most the most vertices", function ()

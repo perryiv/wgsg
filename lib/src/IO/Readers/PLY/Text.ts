@@ -108,7 +108,7 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 
 	// Find the values we need, and make the builder for them.
 	const layout = getLayout ( header );
-	const { vertex, face, normal } = layout;
+	const { vertex, face, edge, normal, edgeVertices } = layout;
 	const builder = new MeshBuilder ( { numVertices: vertex.count, hasNormals: ( null !== normal ) } );
 	const { points, normals } = builder;
 
@@ -158,7 +158,7 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 	};
 
 	// Read one record of the face element. The builder checks the indices.
-	const readFace = ( words: string[] ) =>
+	const readFace = ( words: string[], face: Readonly<IPlyElement> ) =>
 	{
 		findStarts ( words, face, starts );
 		const start = starts[layout.faceIndices];
@@ -169,6 +169,15 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 			faceIndices[i] = parseNumber ( words[start + 1 + i], name );
 		}
 		builder.addFace ( faceIndices, count );
+	};
+
+	// Read one record of the edge element. The builder checks the indices.
+	const readEdge = ( words: string[], edge: Readonly<IPlyElement>, [ vertex1, vertex2 ]: readonly [ number, number ] ) =>
+	{
+		findStarts ( words, edge, starts );
+		const a = parseNumber ( words[starts[vertex1]], "vertex1" );
+		const b = parseNumber ( words[starts[vertex2]], "vertex2" );
+		builder.addEdge ( a, b );
 	};
 
 	// Called for each line of the file.
@@ -196,9 +205,13 @@ export const readText = async ( file: File, header: Readonly<IPlyHeader>, onProg
 			{
 				readVertex ( words );
 			}
-			else if ( element === face )
+			else if ( face && ( element === face ) )
 			{
-				readFace ( words );
+				readFace ( words, face );
+			}
+			else if ( edge && edgeVertices && ( element === edge ) )
+			{
+				readEdge ( words, edge, edgeVertices );
 			}
 
 			// Go to the next record.

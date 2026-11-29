@@ -20,7 +20,8 @@ import { readHeader } from "../../../../lib/src/IO/Readers/PLY/Header";
 import { readText } from "../../../../lib/src/IO/Readers/PLY/Text";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
 import { PhongShading } from "../../../../lib/src/Shaders/PhongShading";
-import { Geometry, Group, Indexed, Node as SceneNode } from "../../../../lib/src/Scene";
+import { SolidColor } from "../../../../lib/src/Shaders/SolidColor";
+import { Arrays, Geometry, Group, Indexed, Node as SceneNode } from "../../../../lib/src/Scene";
 import type { IProgressCallback } from "../../../../lib/src/Types";
 
 
@@ -105,11 +106,39 @@ const getTriangles = ( scene: SceneNode ) : number[][] =>
 	const answer: number[][] = [];
 	for ( const geom of getGeometries ( scene ) )
 	{
+		if ( "triangle-list" !== geom.primitives![0].topology )
+		{
+			continue;
+		}
 		const points = Array.from ( geom.points!.values! );
 		const indices = Array.from ( ( geom.primitives![0] as Indexed ).indices!.values! );
 		for ( let i = 0; i < indices.length; i += 3 )
 		{
 			answer.push ( indices.slice ( i, i + 3 ).map ( ( v ) => points.slice ( v * 3, v * 3 + 3 ) ).flat() );
+		}
+	}
+	return answer;
+};
+
+/**
+ * Get the lines in the scene as their end points, in order.
+ * @param {SceneNode} scene The scene.
+ * @returns {number[][]} Each line as [ x0, y0, z0, x1, y1, z1 ].
+ */
+const getLines = ( scene: SceneNode ) : number[][] =>
+{
+	const answer: number[][] = [];
+	for ( const geom of getGeometries ( scene ) )
+	{
+		if ( "line-list" !== geom.primitives![0].topology )
+		{
+			continue;
+		}
+		const points = Array.from ( geom.points!.values! );
+		const indices = Array.from ( ( geom.primitives![0] as Indexed ).indices!.values! );
+		for ( let i = 0; i < indices.length; i += 2 )
+		{
+			answer.push ( indices.slice ( i, i + 2 ).map ( ( v ) => points.slice ( v * 3, v * 3 + 3 ) ).flat() );
 		}
 	}
 	return answer;
@@ -270,9 +299,9 @@ export function test ()
 				"property uchar red",
 				"element vertex 4",
 				...XYZ,
-				"element edge 2",
-				"property int vertex1",
-				"property int vertex2",
+				"element camera 2",
+				"property int x",
+				"property int y",
 				"element face 2",
 				"property list uchar int vertex_indices",
 				"element extra 1",
@@ -286,6 +315,52 @@ export function test ()
 				"2 5 6",
 			];
 			expect ( getTriangles ( await read ( makeFile ( lines ) ) ) ).to.deep.equal ( SQUARE_TRIANGLES );
+		} );
+
+		it ( "Should read the edges as lines, without lighting, and skip their other properties", async function ()
+		{
+			const lines = [
+				"ply",
+				"format ascii 1.0",
+				"element vertex 4",
+				...XYZ,
+				"element edge 2",
+				"property uchar red",
+				"property int vertex2",
+				"property int vertex1",
+				"end_header",
+				...SQUARE,
+				"255 1 0",
+				"0 3 2",
+			];
+			const scene = await read ( makeFile ( lines ) );
+			expect ( getLines ( scene ) ).to.deep.equal ( [ [ 0, 0, 0,  1, 0, 0 ], [ 1, 1, 0,  0, 1, 0 ] ] );
+			expect ( getOnlyGeometry ( scene ).state!.shader ).to.equal ( SolidColor.instance );
+		} );
+
+		it ( "Should read the faces and the edges of the same vertices", async function ()
+		{
+			const lines = makeLines ( SQUARE, SQUARE_FACES );
+			lines.splice ( 8, 0, "element edge 1", "property int vertex1", "property int vertex2" );
+			lines.push ( "0 2" );
+			const scene = await read ( makeFile ( lines ) );
+			expect ( getTriangles ( scene ) ).to.deep.equal ( SQUARE_TRIANGLES );
+			expect ( getLines ( scene ) ).to.deep.equal ( [ [ 0, 0, 0,  1, 1, 0 ] ] );
+		} );
+
+		it ( "Should read a file without faces or edges as points, even with zero faces", async function ()
+		{
+			const points = [ "ply", "format ascii 1.0", "element vertex 4", ...XYZ, "end_header", ...SQUARE ];
+			for ( const lines of [ points, makeLines ( SQUARE, [] ) ] )
+			{
+				const geom = getOnlyGeometry ( await read ( makeFile ( lines ) ) );
+				const prims = geom.primitives![0];
+				expect ( prims ).to.be.instanceOf ( Arrays );
+				expect ( prims.topology ).to.equal ( "point-list" );
+				expect ( ( prims as Arrays ).count ).to.equal ( 4 );
+				expect ( Array.from ( geom.points!.values! ) ).to.deep.equal ( [ 0, 0, 0,  1, 0, 0,  1, 1, 0,  0, 1, 0 ] );
+				expect ( geom.state!.shader ).to.equal ( SolidColor.instance );
+			}
 		} );
 
 		it ( "Should accept Windows line endings, tabs, extra spaces, and empty lines", async function ()
@@ -440,6 +515,27 @@ export function test ()
 				expect ( await getMessage ( makeLines ( SQUARE, [ "3 0 1 2", "3 0 4 1" ] ) ) ).to.equal (
 					"Error reading PLY file: PLY face has vertex index 4, but there are 4 vertices, in face 1 on line 15 of the PLY file" );
 				expect ( await getMessage ( makeLines ( SQUARE, [ "3 0 1.5 2" ] ) ) ).to.include ( "vertex index 1.5" );
+			} );
+
+			it ( "Should reject an edge that is not two vertices, with the line number", async function ()
+			{
+				const edges = ( ...records: string[] ) => [
+					"ply", "format ascii 1.0", "element vertex 4", ...XYZ,
+					`element edge ${records.length}`, "property int vertex1", "property int vertex2", "end_header",
+					...SQUARE, ...records ];
+				expect ( await getMessage ( edges ( "0 1", "1 4" ) ) ).to.equal (
+					"Error reading PLY file: PLY edge has vertex index 4, but there are 4 vertices, in edge 1 on line 16 of the PLY file" );
+				expect ( await getMessage ( edges ( "0 x" ) ) ).to.include ( "Invalid value 'x' for property 'vertex2', in edge 0 on line 15" );
+				expect ( await getMessage ( edges ( "0 1 2" ) ) ).to.include ( "There are 3 values, but the properties of 'edge' need 2" );
+				expect ( await getMessage ( edges ( "0 1.5" ) ) ).to.include ( "vertex index 1.5" );
+			} );
+
+			it ( "Should reject edges before the vertices", async function ()
+			{
+				const lines = [ "ply", "format ascii 1.0", "element edge 1", "property int vertex1", "property int vertex2",
+					"element vertex 4", ...XYZ, "end_header", "0 1", ...SQUARE ];
+				expect ( await getMessage ( lines ) ).to.equal (
+					"Error reading PLY file: The PLY edges come before the vertices, which is not supported" );
 			} );
 
 			it ( "Should reject more data than the header says", async function ()
