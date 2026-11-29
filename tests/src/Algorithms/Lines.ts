@@ -16,9 +16,37 @@ import { expect } from "chai";
 import { makeVertexSequence } from "../../../lib/src/Algorithms/Triangles";
 import {
 	loopToLines,
+	makeTriangleEdges,
 	stripToLines,
 	toLines,
 } from "../../../lib/src/Algorithms/Lines";
+
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Helper functions.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+/**
+ * Get the edges, each with its smaller index first, sorted.
+ * @param {ArrayLike<number>} lines Two indices for each edge.
+ * @returns {string[]} The edges, like "1-2".
+ */
+const getEdges = ( lines: ArrayLike<number> ) : string[] =>
+{
+	const edges: string[] = [];
+	for ( let i = 0; i < lines.length; i += 2 )
+	{
+		const [ a, b ] = [ lines[i], lines[i + 1] ];
+		edges.push ( `${Math.min ( a, b )}-${Math.max ( a, b )}` );
+	}
+	return edges.sort();
+};
+
+// Five points in a row of squares: bottom left, top left, bottom middle,
+// top middle, and bottom right.
+const POINTS = new Float32Array ( [ 0, 0, 0,   0, 1, 0,   1, 0, 0,   1, 1, 0,   2, 0, 0 ] );
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -84,6 +112,33 @@ export function test ()
 		{
 			expect ( stripToLines ( [ 0, 65535 ] ) ).to.be.instanceOf ( Uint16Array );
 			expect ( stripToLines ( [ 0, 65536 ] ) ).to.be.instanceOf ( Uint32Array );
+		} );
+
+		it ( "Should make the edges of a triangle strip, each once", function ()
+		{
+			const edges = makeTriangleEdges ( POINTS, new Uint16Array ( [ 0, 1, 2, 3, 4 ] ), "triangle-strip" );
+			expect ( getEdges ( edges ) ).to.deep.equal ( [ "0-1", "0-2", "1-2", "1-3", "2-3", "2-4", "3-4" ] );
+		} );
+
+		it ( "Should make the same edges for a strip as for its triangles in a list", function ()
+		{
+			const strip = makeTriangleEdges ( POINTS, new Uint32Array ( [ 0, 1, 2, 3, 4 ] ), "triangle-strip" );
+			const list = makeTriangleEdges ( POINTS, new Uint32Array ( [ 0, 1, 2,   1, 3, 2,   2, 3, 4 ] ) );
+			expect ( getEdges ( strip ) ).to.deep.equal ( getEdges ( list ) );
+		} );
+
+		it ( "Should skip a strip's triangles that have no area", function ()
+		{
+			const edges = makeTriangleEdges ( POINTS, new Uint16Array ( [ 0, 1, 2, 2, 3, 4 ] ), "triangle-strip" );
+			expect ( getEdges ( edges ) ).to.deep.equal ( [ "0-1", "0-2", "1-2", "2-3", "2-4", "3-4" ] );
+		} );
+
+		it ( "Should need three indices for each triangle in a list, but not in a strip", function ()
+		{
+			const indices = new Uint16Array ( [ 0, 1, 2, 3 ] );
+			expect ( () => makeTriangleEdges ( POINTS, indices ) ).to.throw ( "not evenly divisible by 3" );
+			expect ( getEdges ( makeTriangleEdges ( POINTS, indices, "triangle-strip" ) ) ).to.deep.equal (
+				[ "0-1", "0-2", "1-2", "1-3", "2-3" ] );
 		} );
 	} );
 }

@@ -48,11 +48,15 @@ const makeKey = ( p0: IVector3, p1: IVector3 ) : string =>
 ///////////////////////////////////////////////////////////////////////////////
 //
 //	Given a sequence of points as [ x0, x1, x2, ... ] and indices for a
-//	triangle-list, make the line-list indices that are the triangle edges.
+//	triangle list or strip, make the line-list indices that are the triangle
+//	edges. In a strip, triangle i uses indices i, i + 1, and i + 2, and the
+//	triangles that repeat an index have no area, so they're skipped. Which
+//	way each triangle goes around doesn't matter for its edges.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array | Uint16Array ) ) : Uint32Array =>
+export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array | Uint16Array ),
+	topology: ( "triangle-list" | "triangle-strip" ) = "triangle-list" ) : Uint32Array =>
 {
 	// Check input.
 	if ( points.length <= 0 )
@@ -75,11 +79,14 @@ export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array 
 	// Shortcut.
 	const numIndices = indices.length;
 
-	// Check input.
-	if ( 0 !== ( numIndices % 3 ) ) // triangle-list, not strips.
+	// Check input. A list has three indices for each triangle, and a strip
+	// has one more triangle for each index after the first two.
+	const strip = ( "triangle-strip" === topology );
+	if ( ( !strip ) && ( 0 !== ( numIndices % 3 ) ) )
 	{
 		throw new Error ( `Number of indices ${numIndices} not evenly divisible by 3 when making triangle edges` );
 	}
+	const step = ( strip ? 1 : 3 );
 
 	// No repeated edges.
 	const repeats = new Set < string > ();
@@ -104,11 +111,17 @@ export const makeTriangleEdges = ( points: Float32Array, indices: ( Uint32Array 
 	const p2: IVector3 = [ 0, 0, 0 ];
 
 	// For each triangle ...
-	for ( let i = 0; i < numIndices; i += 3 )
+	for ( let i = 0; ( i + 2 ) < numIndices; i += step )
 	{
 		i0 = indices[ i + 0 ]; // Index of point 0.
 		i1 = indices[ i + 1 ]; // Index of point 1.
 		i2 = indices[ i + 2 ]; // Index of point 2.
+
+		// Skip a strip's triangles that have no area.
+		if ( strip && ( ( i0 === i1 ) || ( i1 === i2 ) || ( i0 === i2 ) ) )
+		{
+			continue;
+		}
 
 		o0 = i0 * 3; // Array offset for point 0.
 		o1 = i1 * 3; // Array offset for point 1.

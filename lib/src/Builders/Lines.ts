@@ -14,7 +14,7 @@
 
 import { IVector4 } from "../Types";
 import { Line } from "../Math";
-import { makeTriangleEdges, toTriangles } from "../Algorithms";
+import { makeTriangleEdges } from "../Algorithms";
 import { Multiply as BaseClass } from "../Visitors/Multiply";
 import { SolidColor } from "../Shaders";
 import { Color as ColorTool } from "../Math/Color";
@@ -87,7 +87,7 @@ export const buildLine = ( { line, color }: { line: Readonly<Line>, color?: IVec
 /**
  * Given a geometry with one triangle list or strip, with or without
  * indices, return a geometry with an indexed line list for the triangle
- * edges. A strip is turned into a list first.
+ * edges.
  * @param {Geometry} geom The input geometry.
  * @returns {(Geometry | null)} The new geometry or null on failure.
  */
@@ -159,12 +159,6 @@ export const buildTriangleEdges = ( geom: Geometry ) : ( Geometry | null ) =>
 		triIndices = made;
 	}
 
-	// Turn a strip into a list, without the triangles that have no area.
-	if ( triIndices && ( "triangle-strip" === topology ) )
-	{
-		triIndices = toTriangles ( topology, triIndices );
-	}
-
 	// Make sure.
 	if ( !triIndices )
 	{
@@ -177,27 +171,21 @@ export const buildTriangleEdges = ( geom: Geometry ) : ( Geometry | null ) =>
 		return null;
 	}
 
-	// This should be true because it's a list of triangles now.
-	if ( 0 !== ( triIndices.length % 3 ) )
+	// A list has three indices for each triangle, and a strip has at least
+	// three for its first triangle.
+	const strip = ( "triangle-strip" === topology );
+	if ( strip ? ( triIndices.length < 3 ) : ( 0 !== ( triIndices.length % 3 ) ) )
 	{
 		return null;
 	}
 
-	// Now we know this will be an integer.
-	const numTriangles = triIndices.length / 3;
-
-	// Given what we did above, this should always be true.
-	if ( numTriangles < 1 )
-	{
-		throw new Error ( "Internal logic error when making triangle edges" );
-	}
-
-	// Make the indices for the lines that are the edges.
-	const lineIndices = makeTriangleEdges ( points, triIndices );
+	// Make the indices for the lines that are the edges. They're a new
+	// array, so they don't need to be copied.
+	const lineIndices = makeTriangleEdges ( points, triIndices, topology );
 
 	// Make the line-list primitive.
 	const lineList = new Indexed ( {
-		indices: new Uint32Array ( lineIndices ),
+		indices: lineIndices,
 		topology: "line-list"
 	} );
 
