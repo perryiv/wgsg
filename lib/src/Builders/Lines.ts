@@ -14,7 +14,7 @@
 
 import { IVector4 } from "../Types";
 import { Line } from "../Math";
-import { makeTriangleEdges } from "../Algorithms";
+import { makeTriangleEdges, type ITriangleEdgeVertices } from "../Algorithms";
 import { Multiply as BaseClass } from "../Visitors/Multiply";
 import { SolidColor } from "../Shaders";
 import { Color as ColorTool } from "../Math/Color";
@@ -89,7 +89,10 @@ export const buildLine = ( { line, color }: { line: Readonly<Line>, color?: IVec
  * indices, return a geometry with an indexed line list for the triangle
  * edges.
  * @param {Geometry} geom The input geometry.
- * @returns {(Geometry | null)} The new geometry or null on failure.
+ * @returns {(Geometry | null)} The new geometry, or null if the geometry
+ * has no triangles to make edges for.
+ * @throws {RangeError} If a vertex is past the last point, because then
+ * the geometry is broken.
  */
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -145,43 +148,38 @@ export const buildTriangleEdges = ( geom: Geometry ) : ( Geometry | null ) =>
 		return null;
 	}
 
-	// The indices that select the points that make the triangles. Triangles
-	// without indices use each point once, in order, so make those indices.
-	let triIndices: ( Uint32Array | Uint16Array | null | undefined ) = null;
+	// The vertices of the triangles: the indices that select the points, or
+	// without indices, the first point and how many, used in order.
+	let vertices: ( ITriangleEdgeVertices | null | undefined ) = null;
+	let numVertices = 0;
 	if ( prim instanceof Indexed )
 	{
-		triIndices = prim.indices?.values;
+		vertices = prim.indices?.values;
+		numVertices = ( vertices?.length ?? 0 );
 	}
 	else
 	{
-		const made = new Uint32Array ( prim.count );
-		prim.forEachIndex ( ( index: number, i: number ) => { made[i] = index; } );
-		triIndices = made;
+		vertices = { first: prim.first, count: prim.count };
+		numVertices = prim.count;
 	}
 
 	// Make sure.
-	if ( !triIndices )
+	if ( ( !vertices ) || ( numVertices <= 0 ) )
 	{
 		return null;
 	}
 
-	// Make sure.
-	if ( triIndices.length <= 0 )
-	{
-		return null;
-	}
-
-	// A list has three indices for each triangle, and a strip has at least
+	// A list has three vertices for each triangle, and a strip has at least
 	// three for its first triangle.
 	const strip = ( "triangle-strip" === topology );
-	if ( strip ? ( triIndices.length < 3 ) : ( 0 !== ( triIndices.length % 3 ) ) )
+	if ( strip ? ( numVertices < 3 ) : ( 0 !== ( numVertices % 3 ) ) )
 	{
 		return null;
 	}
 
 	// Make the indices for the lines that are the edges. They're a new
 	// array, so they don't need to be copied.
-	const lineIndices = makeTriangleEdges ( points, triIndices, topology );
+	const lineIndices = makeTriangleEdges ( points, vertices, topology );
 
 	// Make the line-list primitive.
 	const lineList = new Indexed ( {

@@ -140,5 +140,57 @@ export function test ()
 			expect ( getEdges ( makeTriangleEdges ( POINTS, indices, "triangle-strip" ) ) ).to.deep.equal (
 				[ "0-1", "0-2", "1-2", "1-3", "2-3" ] );
 		} );
+
+		it ( "Should use the vertices in order when there are no indices", function ()
+		{
+			// A list starting at the second vertex, and a strip of all five.
+			const list = makeTriangleEdges ( POINTS, { first: 1, count: 3 } );
+			expect ( getEdges ( list ) ).to.deep.equal ( getEdges ( makeTriangleEdges ( POINTS, new Uint16Array ( [ 1, 2, 3 ] ) ) ) );
+			const strip = makeTriangleEdges ( POINTS, { first: 0, count: 5 }, "triangle-strip" );
+			expect ( getEdges ( strip ) ).to.deep.equal ( [ "0-1", "0-2", "1-2", "1-3", "2-3", "2-4", "3-4" ] );
+		} );
+
+		it ( "Should need vertices, and three for each triangle in a list without indices", function ()
+		{
+			expect ( () => makeTriangleEdges ( POINTS, { first: 0, count: 0 } ) ).to.throw ( "No indices" );
+			expect ( () => makeTriangleEdges ( POINTS, { first: 0, count: 4 } ) ).to.throw ( "not evenly divisible by 3" );
+		} );
+
+		it ( "Should need points, three numbers for each", function ()
+		{
+			const indices = new Uint16Array ( [ 0, 1, 2 ] );
+			expect ( () => makeTriangleEdges ( new Float32Array ( 0 ), indices ) ).to.throw ( "Invalid points array" );
+			expect ( () => makeTriangleEdges ( new Float32Array ( 10 ), indices ) ).to.throw ( "Number of points 10 not evenly divisible by 3" );
+		} );
+
+		it ( "Should need at least three vertices for a strip", function ()
+		{
+			for ( const vertices of [ new Uint16Array ( [ 0 ] ), new Uint16Array ( [ 0, 1 ] ), { first: 0, count: 2 } ] )
+			{
+				expect ( () => makeTriangleEdges ( POINTS, vertices, "triangle-strip" ) ).to.throw ( "too few for a triangle strip" );
+			}
+		} );
+
+		it ( "Should not accept a vertex past the last point", function ()
+		{
+			// There are five points, so 4 is the last.
+			expect ( () => makeTriangleEdges ( POINTS, new Uint16Array ( [ 0, 1, 5 ] ) ) ).to.throw ( RangeError, "Vertex 5" );
+			expect ( () => makeTriangleEdges ( POINTS, new Uint32Array ( [ 0, 1, 2, 9 ] ), "triangle-strip" ) ).to.throw ( RangeError, "Vertex 9" );
+			expect ( () => makeTriangleEdges ( POINTS, { first: 3, count: 3 } ) ).to.throw ( RangeError, "Vertex 5" );
+			expect ( () => makeTriangleEdges ( POINTS, { first: 0, count: 6 }, "triangle-strip" ) ).to.throw ( RangeError, "Vertex 5" );
+
+			// Up to the last point is fine.
+			expect ( makeTriangleEdges ( POINTS, new Uint16Array ( [ 2, 3, 4 ] ) ).length ).to.equal ( 6 );
+			expect ( makeTriangleEdges ( POINTS, { first: 2, count: 3 } ).length ).to.equal ( 6 );
+		} );
+
+		it ( "Should need the first vertex and how many to be whole numbers, zero or more", function ()
+		{
+			for ( const bad of [ -1, 1.5, NaN, Infinity ] )
+			{
+				expect ( () => makeTriangleEdges ( POINTS, { first: bad, count: 3 } ), `first ${bad}` ).to.throw ( RangeError, "Invalid first vertex" );
+				expect ( () => makeTriangleEdges ( POINTS, { first: 0, count: bad } ), `count ${bad}` ).to.throw ( RangeError, "Invalid number of vertices" );
+			}
+		} );
 	} );
 }
