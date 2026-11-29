@@ -109,7 +109,7 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 
 	// Find the values we need, and make the builder for them.
 	const layout = getLayout ( header );
-	const { vertex, face, normal } = layout;
+	const { vertex, face, edge, normal, edgeVertices } = layout;
 	const builder = new MeshBuilder ( { numVertices: vertex.count, hasNormals: ( null !== normal ) } );
 	const { points, normals } = builder;
 
@@ -262,17 +262,21 @@ export const readBinary = async ( file: File, header: Readonly<IPlyHeader>, onPr
 		};
 	};
 
-	// The reader for each element. Faces go to the builder, which checks the
-	// indices. Other elements are read only to skip them.
+	// The reader for each element. Faces and edges go to the builder, which
+	// checks the indices. Other elements are read only to skip them.
 	const readers = elements.map ( ( element ) : IRecordReader =>
 	{
 		if ( element === vertex )
 		{
 			return makeVertexReader();
 		}
-		if ( element === face )
+		if ( face && ( element === face ) )
 		{
 			return makeWalkingReader ( face, [], layout.faceIndices, () => { builder.addFace ( faceIndices ); } );
+		}
+		if ( edge && edgeVertices && ( element === edge ) )
+		{
+			return makeWalkingReader ( edge, edgeVertices, -1, () => { builder.addEdge ( values[0], values[1] ); } );
 		}
 		const size = getRecordSize ( element );
 		if ( null !== size )
