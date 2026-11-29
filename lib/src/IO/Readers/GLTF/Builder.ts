@@ -72,6 +72,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Array1 } from "../../../Arrays";
+import { getLargestIndex, shrinkIndices } from "../../../Algorithms/Indices";
 import { makeVertexSequence, toTriangles } from "../../../Algorithms/Triangles";
 import { toLines } from "../../../Algorithms/Lines";
 import { buildTransparentScene } from "../../../Builders/Transparent";
@@ -257,7 +258,7 @@ export class Builder
 	readonly #floats = new Map < string, Array1 < Float32Array > > ();
 	readonly #texCoords = new Map < number, Array1 < Float32Array > > ();
 	readonly #colors = new Map < string, Array1 < Float32Array > > ();
-	readonly #indices = new Map < number, IIndexArray > ();
+	readonly #indices = new Map < number, { array: IIndexArray, largest: number } > ();
 	readonly #flipped = new Map < string, IIndexArray > ();
 	readonly #triangles = new Map < string, IIndexArray > ();
 	readonly #lines = new Map < string, IIndexArray > ();
@@ -716,30 +717,30 @@ export class Builder
 	}
 
 	/**
-	 * Get the indices of an accessor, which can be shared. They are checked
-	 * the first time.
+	 * Get the indices of an accessor, which can be shared. They're read the
+	 * first time, 16 bits each if they fit, and checked each time against the
+	 * number of vertices.
 	 * @param {number} index The index of the accessor.
 	 * @param {number} numVertices The number of vertices they can use.
 	 * @returns {IIndexArray} The array.
 	 */
 	protected getIndices ( index: number, numVertices: number ) : IIndexArray
 	{
-		let array = this.#indices.get ( index );
-		if ( !array )
+		// Read them the first time, and keep the largest index with them.
+		// They're 16 bits each if they fit, even when the file has 32.
+		let entry = this.#indices.get ( index );
+		if ( !entry )
 		{
-			array = new Array1 ( readIndices ( this.#data, index ) );
-			this.#indices.set ( index, array );
+			const values = readIndices ( this.#data, index );
+			const largest = getLargestIndex ( values );
+			entry = { array: new Array1 ( shrinkIndices ( values, largest ) ), largest };
+			this.#indices.set ( index, entry );
 		}
 
 		// Check them, because another primitive can share the indices with
 		// fewer vertices.
-		const values = array.values!;
-		let largest = 0;
-		for ( const value of values )
-		{
-			largest = Math.max ( largest, value );
-		}
-		if ( ( values.length > 0 ) && ( largest >= numVertices ) )
+		const { array, largest } = entry;
+		if ( ( array.values!.length > 0 ) && ( largest >= numVertices ) )
 		{
 			throw new Error ( `Index accessor ${index} has vertex index ${largest}, but there are ${numVertices} vertices` );
 		}

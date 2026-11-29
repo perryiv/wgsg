@@ -12,12 +12,14 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+import { test as testIndices } from "./Indices";
 import { test as testLines } from "./Lines";
 import { test as testSphere } from "./Sphere";
 import { test as testTriangles } from "./Triangles";
 
 describe ( "Algorithms", function ()
 {
+	testIndices();
 	testLines();
 	testSphere();
 	testTriangles();

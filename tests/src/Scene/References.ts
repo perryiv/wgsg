@@ -419,6 +419,31 @@ export function test ()
 				prims.unref();
 				expect ( prims.indices!.refCount ).to.equal ( 0 );
 			} );
+
+			it ( "Should count plain arrays made 16 or 32 bits the same way", function ()
+			{
+				const prims = new Indexed ( { topology: "triangle-list", indices: [ 0, 1, 2 ] } );
+				prims.ref();
+				const small = prims.indices!;
+				expect ( small.values ).to.be.instanceOf ( Uint16Array );
+				expect ( small.refCount ).to.equal ( 1 );
+
+				// A larger index needs 32 bits. The new array is counted instead.
+				prims.indices = [ 0, 1, 70000 ];
+				const big = prims.indices!;
+				expect ( big.values ).to.be.instanceOf ( Uint32Array );
+				expect ( big.refCount ).to.equal ( 1 );
+				expect ( small.refCount ).to.equal ( 0 );
+
+				// And back.
+				prims.indices = [ 2, 1, 0 ];
+				expect ( prims.indices!.values ).to.be.instanceOf ( Uint16Array );
+				expect ( prims.indices!.refCount ).to.equal ( 1 );
+				expect ( big.refCount ).to.equal ( 0 );
+
+				prims.unref();
+				expect ( prims.indices!.refCount ).to.equal ( 0 );
+			} );
 		} );
 
 		describe ( "SphereNode", function ()
@@ -438,6 +463,25 @@ export function test ()
 				expect ( sphere.points ).to.not.equal ( oldPoints );
 				expect ( sphere.points!.refCount ).to.equal ( 1 );
 				expect ( oldPoints.refCount ).to.equal ( 0 );
+			} );
+
+			it ( "Should count its 16-bit indices, and release the old ones when it makes new ones", function ()
+			{
+				const group = new Group();
+				group.ref();
+				const sphere = new SphereNode ( { numSubdivisions: 1 } );
+				group.addChild ( sphere );
+				const getIndices = () => ( sphere.primitives![0] as Indexed ).indices!;
+				const oldIndices = getIndices();
+				expect ( oldIndices.values ).to.be.instanceOf ( Uint16Array );
+				expect ( oldIndices.refCount ).to.equal ( 1 );
+
+				sphere.numSubdivisions = 2;
+				sphere.update();
+				expect ( getIndices() ).to.not.equal ( oldIndices );
+				expect ( getIndices().values ).to.be.instanceOf ( Uint16Array );
+				expect ( getIndices().refCount ).to.equal ( 1 );
+				expect ( oldIndices.refCount ).to.equal ( 0 );
 			} );
 		} );
 

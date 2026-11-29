@@ -17,7 +17,10 @@ import { BuildEnvironment } from "../Types/Environment";
 
 // Vite's import.meta.env doesn't have types so cast it.
 // https://vite.dev/guide/env-and-mode
-export const BUILD_ENVIRONMENT: BuildEnvironment = ( ( ( import.meta as unknown ) as { env: BuildEnvironment } ).env );
+// Without Vite, like in plain Node, there's none, which is a production
+// build.
+export const BUILD_ENVIRONMENT: BuildEnvironment = ( ( ( import.meta as unknown ) as { env?: BuildEnvironment } ).env ??
+	{ BASE_URL: "/", DEV: false, MODE: "production", PROD: true, SSR: false } );
 
 export const DEVELOPER_BUILD = !!( BUILD_ENVIRONMENT.DEV );
 export const PRODUCTION_BUILD = !DEVELOPER_BUILD;

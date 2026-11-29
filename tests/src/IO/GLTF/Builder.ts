@@ -256,18 +256,54 @@ export function test ()
 				expect ( Array.from ( phong.normals!.values! ) ).to.deep.equal ( [ 0, 0, 1,   0, 0, 1,   0, 0, 1 ] );
 			} );
 
-			it ( "Should keep 32-bit indices and make 8-bit indices 16-bit", async function ()
+			it ( "Should make 8-bit indices, and 32-bit indices that fit, 16-bit", async function ()
 			{
-				for ( const [ componentType, indexType ] of [ [ GLTF_UNSIGNED_INT, "uint32" ], [ GLTF_UNSIGNED_BYTE, "uint16" ] ] as const )
+				for ( const componentType of [ GLTF_UNSIGNED_INT, GLTF_UNSIGNED_BYTE ] )
 				{
 					const maker = new GltfMaker();
 					const POSITION = maker.addPoints ( TRIANGLE_POINTS );
 					const indices = maker.addAccessor ( TRIANGLE_INDICES, componentType, "SCALAR" );
 					maker.addMeshNode ( [ { attributes: { POSITION }, indices } ] );
 					const geom = await readOne ( maker.glb() );
-					expect ( ( geom.primitives![0] as Indexed ).indexType ).to.equal ( indexType );
+					expect ( ( geom.primitives![0] as Indexed ).indexType ).to.equal ( "uint16" );
 					expect ( getIndices ( geom ) ).to.deep.equal ( TRIANGLE_INDICES );
 				}
+			} );
+
+			it ( "Should keep 32-bit indices that need 32 bits", async function ()
+			{
+				// A triangle that uses the last of more than 65536 points.
+				const points = new Array < number > ( 3 * 65538 ).fill ( 0 );
+				points.splice ( 3 * 65536, 6, 1, 0, 0,   0, 1, 0 );
+				const maker = new GltfMaker();
+				const POSITION = maker.addPoints ( points );
+				const indices = maker.addAccessor ( [ 0, 65536, 65537 ], GLTF_UNSIGNED_INT, "SCALAR" );
+				maker.addMeshNode ( [ { attributes: { POSITION }, indices } ] );
+				const geom = await readOne ( maker.glb() );
+				expect ( ( geom.primitives![0] as Indexed ).indexType ).to.equal ( "uint32" );
+				expect ( getIndices ( geom ) ).to.deep.equal ( [ 0, 65536, 65537 ] );
+			} );
+
+			it ( "Should share the 16-bit indices made from 32-bit ones, and still check them for each primitive", async function ()
+			{
+				const maker = new GltfMaker();
+				const POSITION = maker.addPoints ( TRIANGLE_POINTS );
+				const indices = maker.addAccessor ( TRIANGLE_INDICES, GLTF_UNSIGNED_INT, "SCALAR" );
+				maker.addMeshNode ( [ { attributes: { POSITION }, indices }, { attributes: { POSITION }, indices } ] );
+				const scene = await read ( maker.glb() );
+				const geometries = getGeometries ( scene );
+				expect ( geometries.length ).to.equal ( 2 );
+				const [ a, b ] = geometries.map ( ( geom ) => ( geom.primitives![0] as Indexed ).indices );
+				expect ( a ).to.equal ( b );
+				expect ( a!.values ).to.be.instanceOf ( Uint16Array );
+
+				// A primitive with too few vertices for the shared indices.
+				const few = new GltfMaker();
+				const all = few.addPoints ( TRIANGLE_POINTS );
+				const two = few.addPoints ( TRIANGLE_POINTS.slice ( 0, 6 ) );
+				const shared = few.addAccessor ( TRIANGLE_INDICES, GLTF_UNSIGNED_INT, "SCALAR" );
+				few.addMeshNode ( [ { attributes: { POSITION: all }, indices: shared }, { attributes: { POSITION: two }, indices: shared } ] );
+				expect ( await getMessage ( few.glb() ) ).to.include ( "has vertex index 2, but there are 2 vertices" );
 			} );
 
 			it ( "Should use arrays without indices, ignoring vertices left over", async function ()

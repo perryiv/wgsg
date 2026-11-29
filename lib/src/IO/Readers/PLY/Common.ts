@@ -39,6 +39,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { DEVELOPER_BUILD } from "../../../Tools";
+import { makeIndices, shrinkIndices } from "../../../Algorithms/Indices";
 import { Color as ColorTool } from "../../../Math/Color";
 import { FlatShading, PhongShading, SolidColor } from "../../../Shaders";
 import { findElement, type IPlyElement, type IPlyHeader, type IPlyNumberType } from "./Header";
@@ -461,9 +462,7 @@ class Parts
 		this.#localPoints = new Float32Array ( maxVertices * 3 );
 		this.#localNormals = ( normals ? new Float32Array ( maxVertices * 3 ) : null );
 		this.#localColors = ( ( colors || ownColors ) ? new Float32Array ( maxVertices * 4 ) : null );
-		this.#localIndices = ( ( maxVertices <= PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) ?
-			new Uint16Array ( maxPrimitives * perPrimitive ) :
-			new Uint32Array ( maxPrimitives * perPrimitive ) );
+		this.#localIndices = makeIndices ( maxPrimitives * perPrimitive, maxVertices - 1 );
 		this.#localToGlobal = new Uint32Array ( maxVertices );
 		this.#globalToLocal = new Int32Array ( numVertices ).fill ( -1 );
 		this.#onGeometry = onGeometry;
@@ -668,13 +667,17 @@ class Parts
 		}
 
 		// Copy the used part of the arrays, which we reuse for the next one.
-		// The indices are 16 bits when the vertices this geometry used fit,
-		// even if it had room for more.
 		const points = this.#localPoints.slice ( 0, numVertices * 3 );
 		const normals = this.#localNormals?.slice ( 0, numVertices * 3 );
 		const colors = this.#localColors?.slice ( 0, numVertices * 4 );
+
+		// The indices are 16 bits when the vertices this geometry used fit,
+		// even if it had room for more. No index is past the last vertex, so
+		// there's no need to look for the largest. Indices that can't shrink
+		// are part of the reused array, so they're copied.
 		const used = this.#localIndices.subarray ( 0, numIndices );
-		const indices = ( ( numVertices <= PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) ? new Uint16Array ( used ) : used.slice() );
+		const shrunk = shrinkIndices ( used, numVertices - 1 );
+		const indices = ( ( shrunk === used ) ? used.slice() : shrunk );
 
 		const primitives = new Indexed ( { topology: this.#topology, indices } );
 		this.#onGeometry ( new Geometry ( { points, normals, colors, primitives } ) );

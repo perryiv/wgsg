@@ -14,6 +14,7 @@
 
 import { Array1 } from "../../Arrays";
 import { replaceReference } from "../../Base";
+import { shrinkIndices } from "../../Algorithms/Indices";
 import { Draw as DrawVisitor } from "../../Visitors/Draw";
 import {
 	Base as BaseClass,
@@ -106,7 +107,9 @@ export class Indexed extends BaseClass
 	/**
 	 * Set the indices.
 	 * These primitives do not know which geometries use them, so call their
-	 * dirtyBounds() afterwards.
+	 * dirtyBounds() afterwards. A plain array is copied into one that is 16
+	 * bits each if every index fits, and 32 if not. Typed arrays are used
+	 * as they are, because they can be shared.
 	 * @param {IIndexArray | Uint32Array | Uint16Array | number[] | null} indices The indices.
 	 */
 	set indices ( indices: ( IIndexArray | Uint32Array | Uint16Array | number[] | null ) )
@@ -114,7 +117,7 @@ export class Indexed extends BaseClass
 		// Convert it if we should.
 		if ( Array.isArray ( indices ) )
 		{
-			indices = new Uint32Array ( indices );
+			indices = shrinkIndices ( indices );
 		}
 
 		// Wrap it if we should.

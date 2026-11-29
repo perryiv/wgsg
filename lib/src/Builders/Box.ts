@@ -13,6 +13,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Box } from "../Math";
+import { shrinkIndices } from "../Algorithms/Indices";
 import { Color as ColorTool } from "../Math/Color";
 import { Multiply as BaseClass } from "../Visitors";
 import { SolidColor } from "../Shaders";
@@ -281,8 +282,9 @@ class BuildBoxes extends BaseClass
 		// If we don't have the geometry yet then make it.
 		if ( !this.#geom )
 		{
-			// Make the necessary arrays.
-			const indices = new Uint32Array ( this.#indices );
+			// Make the necessary arrays. The indices are 16 bits each if they
+			// fit, and none is past the last point.
+			const indices = shrinkIndices ( this.#indices, Math.max ( 0, ( ( this.#points.length / 3 ) - 1 ) ) );
 			const points = new Float32Array ( this.#points );
 			const colors = new Float32Array ( this.#colors );
 

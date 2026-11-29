@@ -25,6 +25,8 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+import { makeIndices, shrinkIndices } from "./Indices";
+
 
 ///////////////////////////////////////////////////////////////////////////////
 //
@@ -50,7 +52,7 @@ export type ITriangleIndices = ( Uint16Array | Uint32Array );
 
 export const makeVertexSequence = ( first: number, count: number ) : ITriangleIndices =>
 {
-	const answer = ( ( ( first + count ) <= 65536 ) ? new Uint16Array ( count ) : new Uint32Array ( count ) );
+	const answer = makeIndices ( count, Math.max ( 0, ( first + count - 1 ) ) );
 	for ( let i = 0; i < count; ++i )
 	{
 		answer[i] = first + i;
@@ -83,7 +85,7 @@ const toArray = ( triangles: readonly number[] ) : ITriangleIndices =>
 			largest = Math.max ( largest, a, b, c );
 		}
 	}
-	return ( ( largest <= 65535 ) ? new Uint16Array ( kept ) : new Uint32Array ( kept ) );
+	return shrinkIndices ( kept, largest );
 };
 
 

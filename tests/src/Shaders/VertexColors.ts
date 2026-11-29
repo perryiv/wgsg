@@ -26,6 +26,7 @@ import {
 	ColorAttribute,
 	Geometry,
 	Group,
+	Indexed,
 	Material,
 	State,
 } from "../../../lib/src/Scene";
@@ -188,6 +189,7 @@ export function test ()
 			outer.addChild ( scene );
 			const boxes = buildBoundingBoxes ( outer );
 			expect ( boxes.hasVertexColors ).to.be.true;
+			expect ( ( boxes.primitives![0] as Indexed ).indices!.values ).to.be.instanceOf ( Uint16Array );
 
 			// Each box has eight corners: the two squares, then the inner group,
 			// which has no state and is gray, and then the outer group. The
