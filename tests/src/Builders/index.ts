@@ -13,10 +13,12 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { test as testBox } from "./Box";
+import { test as testLines } from "./Lines";
 import { test as testTransparent } from "./Transparent";
 
 describe ( "Builders", function ()
 {
 	testBox();
+	testLines();
 	testTransparent();
 } );
