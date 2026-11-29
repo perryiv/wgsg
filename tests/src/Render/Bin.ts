@@ -47,16 +47,15 @@ import { SolidColor } from "../../../lib/src/Shaders";
 const getOrder = ( sort: IBinSort, shapes: readonly ( readonly [ string, number ] )[] ) : string[] =>
 {
 	const bin = new Bin ( sort );
-	const info = makeRenderGraphInfo();
 	const sg = new StateGroup ( new State() );
 	const names = new Map < Shape, string > ();
 	for ( const [ name, depth ] of shapes )
 	{
 		const shape = new Sphere ( { center: [ 0, 0, 0 ], radius: 1 } );
 		names.set ( shape, name );
-		bin.addShape ( info, { pipeline: {} as Pipeline, pmg: {} as ProjMatrixGroup, sg, shape, matrix: 0, depth } );
+		bin.addShape ( { pipeline: {} as Pipeline, pmg: {} as ProjMatrixGroup, sg, shape, matrix: 0, depth } );
 	}
-	expect ( info.numShapes ).to.equal ( shapes.length );
+	expect ( bin.numSortedShapes ).to.equal ( shapes.length );
 	const answer: string[] = [];
 	bin.forEachSortedShape ( ( item: Readonly<ISortedShape> ) => { answer.push ( names.get ( item.shape ) ?? "" ); } );
 	return answer;
@@ -79,13 +78,11 @@ export function test ()
 			expect ( bin.sort ).to.be.null;
 			expect ( bin.sorted ).to.be.false;
 
-			const info = makeRenderGraphInfo();
 			const sg = new StateGroup ( new State() );
 			const shape: Shape = new Sphere ( { center: [ 0, 0, 0 ], radius: 1 } );
-			bin.addShape ( info, { pipeline: {} as Pipeline, pmg: {} as ProjMatrixGroup, sg, shape, matrix: 3, depth: 0 } );
+			bin.addShape ( { pipeline: {} as Pipeline, pmg: {} as ProjMatrixGroup, sg, shape, matrix: 3, depth: 0 } );
 			expect ( bin.numSortedShapes ).to.equal ( 0 );
 			expect ( sg.numShapes ).to.equal ( 1 );
-			expect ( info.numShapes ).to.equal ( 1 );
 		} );
 
 		it ( "Should keep the shapes in a list when sorted by depth", function ()
@@ -94,7 +91,7 @@ export function test ()
 			expect ( bin.sorted ).to.be.true;
 			const sg = new StateGroup ( new State() );
 			const shape = new Sphere ( { center: [ 0, 0, 0 ], radius: 1 } );
-			bin.addShape ( makeRenderGraphInfo(), { pipeline: {} as Pipeline, pmg: {} as ProjMatrixGroup, sg, shape, matrix: 3, depth: 0 } );
+			bin.addShape ( { pipeline: {} as Pipeline, pmg: {} as ProjMatrixGroup, sg, shape, matrix: 3, depth: 0 } );
 			expect ( bin.numSortedShapes ).to.equal ( 1 );
 			expect ( sg.numShapes ).to.equal ( 0 );
 		} );

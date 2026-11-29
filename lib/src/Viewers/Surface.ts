@@ -1151,8 +1151,10 @@ export class Surface extends BaseClass
 				{ states: rgi.numStateGroups },
 				{ shapes: rgi.numShapes },
 				{ culled: rgi.numCulled },
+				{ drawCalls: rgi.numDrawCalls },
 				{ triangles: rgi.numTriangles },
-				{ lines: rgi.numLines }
+				{ lines: rgi.numLines },
+				{ points: rgi.numPoints }
 			];
 			let message = `${name} rendering frame ${this.#frame.count}`;
 			message += ` in ${( this.#frame.end - this.#frame.start ).toFixed ( 4 )} ms`;

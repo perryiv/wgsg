@@ -530,7 +530,8 @@ export class Cull extends BaseClass
 		// the topology, and the index format of strips with indices, are part
 		// of the pipeline. Each time it has the same
 		// matrix and depth. When drawn, each pipeline only draws the shape's
-		// primitives with its topology.
+		// primitives with its topology. It's still one shape in the info.
+		let added = false;
 		const add = ( topology: GPUPrimitiveTopology, stripIndexFormat?: GPUIndexFormat ) =>
 		{
 			if ( !shader.supportsTopology ( topology ) )
@@ -541,7 +542,8 @@ export class Cull extends BaseClass
 			const pipeline = bin.getPipeline ( info, state, { topology, stripIndexFormat, vertexColors, texCoords } );
 			const pmg = pipeline.getProjMatrixGroup ( info, this.projMatrix, this.projMatrixKey );
 			const sg = pmg.getStateGroup ( info, state );
-			bin.addShape ( info, { pipeline, pmg, sg, shape, matrix: this.#matrix, depth } );
+			bin.addShape ( { pipeline, pmg, sg, shape, matrix: this.#matrix, depth } );
+			added = true;
 		};
 
 		// Shapes that are not geometries draw triangles.
@@ -552,6 +554,10 @@ export class Cull extends BaseClass
 		else
 		{
 			add ( "triangle-list" );
+		}
+		if ( added )
+		{
+			info.numShapes++;
 		}
 
 		// Do this last.

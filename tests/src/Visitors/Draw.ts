@@ -22,7 +22,8 @@ import { loseDevice } from "../Helpers/DeviceLoss";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
 import { makeRenderGraphInfo, Root } from "../../../lib/src/Render";
 import { DEFAULT_DIFFUSE, TRANSPARENT_BIN } from "../../../lib/src/Tools/Constants";
-import type { IVector3, IVector4 } from "../../../lib/src/Types";
+import { KEEP_PERFORMANCE_INFO } from "../../../lib/src/Tools/Environment";
+import type { IRenderGraphInfo, IVector3, IVector4 } from "../../../lib/src/Types";
 import {
 	Arrays,
 	ColorAttribute,
@@ -86,18 +87,21 @@ const makeSquare = ( center: IVector3, facingCamera: boolean, state: State ) : G
 /**
  * Cull and draw the scene into a texture, and read the pixels.
  * @param {Group} scene - The scene.
+ * @param {IRenderGraphInfo} [info] - Where both visitors count what they
+ * did, which is only filled in when the build keeps performance info.
  * @returns {Promise<IPixels>} The pixels.
  */
-const drawScene = async ( scene: Group ) : Promise < IPixels > =>
+const drawScene = async ( scene: Group, info: IRenderGraphInfo = makeRenderGraphInfo() ) : Promise < IPixels > =>
 {
 	const root = new Root();
 	const cv = new CullVisitor ( { root } );
-	cv.renderGraphInfo = makeRenderGraphInfo();
+	cv.renderGraphInfo = info;
 	cv.reset();
 	scene.accept ( cv );
 
 	const texture = makeTexture ( SIZE );
 	const dv = new DrawVisitor ( { texture } );
+	dv.renderGraphInfo = info;
 	dv.clearColor = BLUE;
 	dv.draw ( root, 1 );
 	const pixels = await readPixels ( texture );
@@ -462,13 +466,59 @@ export function test ()
 			const scene = new Group();
 			scene.addChild ( geom );
 
-			const pixels = await drawScene ( scene );
+			const info = makeRenderGraphInfo();
+			const pixels = await drawScene ( scene, info );
 			const red = [ 255, 0, 0, 255 ];
 			expectPixel ( pixelAt ( pixels, -0.5, 0 ), red );
 			expectPixel ( pixelAt ( pixels, 0.3, y ), red );
 			expectPixel ( pixelAt ( pixels, 0.7, y ), red );
 			expectPixel ( pixelAt ( pixels, 0.5, -0.75 ), red );
 			expectPixel ( pixelAt ( pixels, 0.5, 0 ), [ 0, 0, 255, 255 ] );
+
+			// One shape in three pipelines. Each strip of four makes two
+			// triangles, and the strip of three makes two lines.
+			if ( KEEP_PERFORMANCE_INFO )
+			{
+				expect ( info.numShapes ).to.equal ( 1 );
+				expect ( info.numPipelines ).to.equal ( 3 );
+				expect ( info.numDrawCalls ).to.equal ( 3 );
+				expect ( info.numTriangles ).to.equal ( 4 );
+				expect ( info.numLines ).to.equal ( 2 );
+				expect ( info.numPoints ).to.equal ( 0 );
+			}
+		} );
+
+		it ( "Should count each shape once, and each draw call with what it drew", async function ()
+		{
+			if ( !KEEP_PERFORMANCE_INFO )
+			{
+				this.skip();
+			}
+
+			// A geometry with two triangles, two lines, and three points, and
+			// a square that's another shape.
+			const geom = new Geometry ( {
+				points: new Float32Array ( [
+					-0.9, -0.9, 0.5,   -0.5, -0.9, 0.5,   -0.5, -0.5, 0.5,   -0.9, -0.5, 0.5,
+					0.1, 0.1, 0.5,   0.9, 0.1, 0.5,   0.9, 0.9, 0.5 ] ),
+				primitives: [
+					new Indexed ( { topology: "triangle-list", indices: new Uint16Array ( [ 0, 1, 2,   0, 2, 3 ] ) } ),
+					new Indexed ( { topology: "line-list", indices: new Uint16Array ( [ 4, 5,   5, 6 ] ) } ),
+					new Arrays ( { topology: "point-list", first: 4, count: 3 } ),
+				],
+			} );
+			geom.state = SolidColor.makeState();
+			const scene = new Group();
+			scene.addChild ( geom );
+			scene.addChild ( makeSquare ( [ 0.5, -0.5, 0.5 ], true, FlatShading.makeState() ) );
+
+			const info = makeRenderGraphInfo();
+			await drawScene ( scene, info );
+			expect ( info.numShapes ).to.equal ( 2 );
+			expect ( info.numDrawCalls ).to.equal ( 4 );
+			expect ( info.numTriangles ).to.equal ( 4 );
+			expect ( info.numLines ).to.equal ( 2 );
+			expect ( info.numPoints ).to.equal ( 3 );
 		} );
 
 		it ( "Should draw the edges of a triangle strip, with each triangle facing the camera", async function ()
@@ -493,7 +543,15 @@ export function test ()
 				geom.state = state;
 				const scene = new Group();
 				scene.addChild ( geom );
-				const pixels = await drawScene ( scene );
+				const info = makeRenderGraphInfo();
+				const pixels = await drawScene ( scene, info );
+
+				// The shader reads the strip itself, which is still two triangles.
+				if ( KEEP_PERFORMANCE_INFO )
+				{
+					expect ( info.numTriangles, name ).to.equal ( 2 );
+					expect ( info.numDrawCalls, name ).to.equal ( 1 );
+				}
 
 				// Both triangles face the camera, so they're lit: the diffuse gray
 				// (0.8) plus the ambient (0.02). One facing away would only have

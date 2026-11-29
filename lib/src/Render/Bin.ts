@@ -98,20 +98,19 @@ export class Bin extends BaseClass
 	/**
 	 * Add the shape. A bin sorted by depth keeps it in its list, and the
 	 * others in its state group.
-	 * @param {IRenderGraphInfo} info - The render graph info.
+	 * A geometry with more than one topology is added once for each.
 	 * @param {ISortedShape} input - The shape, what it's drawn with, and
 	 * its depth, which is only used when sorting.
 	 */
-	public addShape ( info: IRenderGraphInfo, input: Readonly<ISortedShape> ) : void
+	public addShape ( input: Readonly<ISortedShape> ) : void
 	{
 		if ( this.sorted )
 		{
 			this.#sorted.push ( { ...input } );
-			info.numShapes++;
 		}
 		else
 		{
-			input.sg.addShape ( info, input.shape, input.matrix );
+			input.sg.addShape ( input.shape, input.matrix );
 		}
 	}
 

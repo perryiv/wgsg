@@ -190,6 +190,9 @@ export function test ()
 			expect ( entries[0].matrix ).to.equal ( entries[1].matrix );
 			expect ( Array.from ( root.getMatrix ( entries[0].matrix ) ) ).to.deep.equal ( moveX ( 2 ) );
 			expect ( info.numPipelines ).to.equal ( 2 );
+
+			// The sphere and the geometry, which is one shape in two pipelines.
+			expect ( info.numShapes ).to.equal ( 2 );
 		} );
 
 		it ( "Should leave out the primitives that an edge shader can't draw, and warn once", function ()
