@@ -16,7 +16,7 @@ import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
 import { loseDevice } from "../Helpers/DeviceLoss";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
-import { Texture, type IRawImage, type ITextureInput } from "../../../lib/src/Textures/Texture";
+import { type IRawImage, type ITextureInput, Texture } from "../../../lib/src/Textures/Texture";
 import { drawScene, makeSquare, pixelAt } from "../Helpers/Squares";
 import { Group, Material, TextureSet } from "../../../lib/src/Scene";
 

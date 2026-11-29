@@ -18,7 +18,7 @@ import { FlatShading } from "../../../lib/src/Shaders/FlatShading";
 import { PhongEdges } from "../../../lib/src/Shaders/PhongEdges";
 import { PhongShading } from "../../../lib/src/Shaders/PhongShading";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
-import { Texture, type ITextureInput } from "../../../lib/src/Textures/Texture";
+import { type ITextureInput, Texture } from "../../../lib/src/Textures/Texture";
 import { toPixel } from "../Helpers/Pixels";
 import type { IVector4 } from "../../../lib/src/Types";
 import {
@@ -30,9 +30,9 @@ import {
 import {
 	drawScene,
 	expectPixel,
+	type IShaderClass,
 	makeSquare,
 	pixelAt,
-	type IShaderClass,
 } from "../Helpers/Squares";
 
 

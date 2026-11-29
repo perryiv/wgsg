@@ -16,14 +16,14 @@ import { Device } from "../Tools";
 import { IDENTITY_MATRIX } from "../Math/Constants";
 import { mat4 } from "gl-matrix";
 import {
-	makeVertexBufferLayouts,
 	ShaderBase as BaseClass,
 	type IPipelineOptions,
 	type IShaderBaseInput,
+	makeVertexBufferLayouts,
 } from "./ShaderBase";
 import { ObjectMatrices } from "./ObjectMatrices";
 import { getWhiteTexture } from "../Textures/Defaults";
-import { UniformPool, type IUniformPoolTexture } from "./UniformPool";
+import { type IUniformPoolTexture, UniformPool } from "./UniformPool";
 import type { Texture } from "../Textures/Texture";
 import type { IMatrix44 } from "../Types";
 

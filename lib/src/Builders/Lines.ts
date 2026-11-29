@@ -14,7 +14,7 @@
 
 import { IVector4 } from "../Types";
 import { Line } from "../Math";
-import { makeTriangleEdges, type ITriangleEdgeVertices } from "../Algorithms";
+import { type ITriangleEdgeVertices, makeTriangleEdges } from "../Algorithms";
 import { Multiply as BaseClass } from "../Visitors/Multiply";
 import { SolidColor } from "../Shaders";
 import { Color as ColorTool } from "../Math/Color";

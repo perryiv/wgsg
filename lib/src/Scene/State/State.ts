@@ -18,7 +18,7 @@ import { DEVELOPER_BUILD } from "../../Tools/Environment";
 import { Material } from "./Attributes/Material";
 import { Base as BaseClass, replaceReference } from "../../Base";
 import { IMatrix44 } from "../../Types";
-import { ShaderBase, type IStatePipelineOptions } from "../../Shaders";
+import { type IStatePipelineOptions, ShaderBase } from "../../Shaders";
 
 
 ///////////////////////////////////////////////////////////////////////////////

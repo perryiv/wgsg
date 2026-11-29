@@ -15,18 +15,18 @@
 import { expect } from "chai";
 import {
 	Bin,
+	type ISortedShape,
 	Layer,
 	makeRenderGraphInfo,
 	Pipeline,
 	ProjMatrixGroup,
 	StateGroup,
-	type ISortedShape,
 } from "../../../lib/src/Render";
 import {
+	type IBinSort,
 	Shape,
 	SphereNode as Sphere,
 	State,
-	type IBinSort,
 } from "../../../lib/src/Scene";
 import { SolidColor } from "../../../lib/src/Shaders";
 

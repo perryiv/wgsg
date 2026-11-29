@@ -16,7 +16,7 @@
 import { expect } from "chai";
 import { getSpecular } from "../../../../lib/src/IO/Readers/GLTF/Specular";
 import { Material } from "../../../../lib/src/Scene";
-import { GltfMaker, read, getGeometries, TRIANGLE_POINTS } from "./Helpers";
+import { getGeometries, GltfMaker, read, TRIANGLE_POINTS } from "./Helpers";
 import type { IGltfMaterial } from "../../../../lib/src/IO/Readers/GLTF/Types";
 import type { IVector4 } from "../../../../lib/src/Types";
 

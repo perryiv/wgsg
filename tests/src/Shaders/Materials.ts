@@ -28,9 +28,9 @@ import {
 import {
 	drawScene,
 	expectPixel,
+	type IShaderClass,
 	makeSquare,
 	pixelAt,
-	type IShaderClass,
 } from "../Helpers/Squares";
 import { toPixel } from "../Helpers/Pixels";
 

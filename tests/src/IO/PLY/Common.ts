@@ -29,7 +29,7 @@ import {
 	PLY_DEFAULT_MAX_VERTICES_PER_GEOMETRY,
 	PLY_MAX_VERTICES_FOR_16_BIT_INDICES,
 } from "../../../../lib/src/IO/Readers/PLY/Common";
-import { parseHeader, type IPlyHeader } from "../../../../lib/src/IO/Readers/PLY/Header";
+import { type IPlyHeader, parseHeader } from "../../../../lib/src/IO/Readers/PLY/Header";
 
 
 ///////////////////////////////////////////////////////////////////////////////

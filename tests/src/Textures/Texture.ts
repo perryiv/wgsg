@@ -20,7 +20,7 @@ import { Group } from "../../../lib/src/Scene/Nodes";
 import { IDENTITY_MATRIX } from "../../../lib/src/Math/Constants";
 import { loseDevice } from "../Helpers/DeviceLoss";
 import { State, TextureSet } from "../../../lib/src/Scene/State";
-import { Texture, type IRawImage } from "../../../lib/src/Textures/Texture";
+import { type IRawImage, Texture } from "../../../lib/src/Textures/Texture";
 import type { IMatrix44 } from "../../../lib/src/Types";
 import { cull, makeSquare } from "../Helpers/Squares";
 

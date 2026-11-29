@@ -54,6 +54,9 @@ export default [
 	{
 		// Override these rules.
 		rules: {
+			// Keep the names inside each import's braces in alphabetical order,
+			// ignoring case. The order of the import lines themselves is free.
+			"sort-imports": [ "error", { ignoreCase: true, ignoreDeclarationSort: true } ],
 			"@typescript-eslint/no-redundant-type-constituents": "off",
 			"@typescript-eslint/no-unused-expressions": "off",
 			"no-unused-expressions": "off",

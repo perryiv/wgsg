@@ -14,7 +14,7 @@
 
 import { Base as BaseClass } from "../Base";
 import { ProjMatrixGroup } from "./ProjMatrixGroup";
-import { ShaderBase, type IPipelineOptions } from "../Shaders";
+import { type IPipelineOptions, ShaderBase } from "../Shaders";
 import type { IMatrix44, IRenderGraphInfo } from "../Types";
 
 

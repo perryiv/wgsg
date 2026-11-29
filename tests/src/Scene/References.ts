@@ -18,7 +18,7 @@ import { Base } from "../../../lib/src/Base";
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
-import { Geometry, Group, Node as SceneNode, ProjectionNode, SphereNode, Transform } from "../../../lib/src/Scene/Nodes";
+import { Geometry, Group, ProjectionNode, Node as SceneNode, SphereNode, Transform } from "../../../lib/src/Scene/Nodes";
 import { Indexed } from "../../../lib/src/Scene/Primitives/Indexed";
 import { Attribute, ColorAttribute, CullFace, State, TwoSidedLight } from "../../../lib/src/Scene/State";
 import { Viewer } from "../../../lib/src/Viewers/Viewer";

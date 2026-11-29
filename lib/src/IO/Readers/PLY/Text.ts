@@ -17,7 +17,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Cancelled } from "../../Cancelled";
-import { getColorTypes, getLayout, MeshBuilder, type IPlyColorPositions } from "./Common";
+import { getColorTypes, getLayout, type IPlyColorPositions, MeshBuilder } from "./Common";
 import { readBytes, readLines } from "../../Functions";
 import type { IPlyElement, IPlyHeader } from "./Header";
 import type { IProgressCallback } from "../../../Types";

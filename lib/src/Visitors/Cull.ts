@@ -16,7 +16,7 @@ import { Frustum, ViewFrustum } from "../Math";
 import { makeRenderGraphInfo, Root } from "../Render";
 import { Multiply as BaseClass } from "./Multiply";
 import { DEVELOPER_BUILD } from "../Tools/Environment";
-import { SolidColor, type ShaderBase } from "../Shaders";
+import { type ShaderBase, SolidColor } from "../Shaders";
 import type { IRenderGraphInfo } from "../Types";
 import {
 	Geometry,

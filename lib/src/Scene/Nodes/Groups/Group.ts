@@ -16,9 +16,9 @@ import { hasBits } from "../../../Math/Bits";
 import { Sphere } from "../../../Math";
 import { Visitor } from "../../../Visitors/Visitor";
 import {
-	Flags,
 	Node as BaseClass,
 	Node as ChildType,
+	Flags,
 	type INodeTraverseCallback,
 } from "../Node";
 

@@ -23,7 +23,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-import { shrinkIndices, type IIndices } from "./Indices";
+import { type IIndices, shrinkIndices } from "./Indices";
 import type { IVector3 } from "../Types";
 
 

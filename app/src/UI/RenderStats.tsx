@@ -25,10 +25,10 @@ import {
 import {
 	Device,
 	type IFrameMeasurement,
+	Viewer as InternalViewer,
 	type IRenderGraphInfo,
 	type ITimeStatistics,
 	type ITimeSummary,
-	Viewer as InternalViewer,
 	throttle,
 } from "../../../lib/src";
 

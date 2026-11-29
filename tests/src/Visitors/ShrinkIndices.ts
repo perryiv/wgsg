@@ -16,7 +16,7 @@ import { expect } from "chai";
 import { Array1 } from "../../../lib/src/Arrays";
 import { Device } from "../../../lib/src/Tools/Device";
 import { ShrinkIndices } from "../../../lib/src/Visitors/ShrinkIndices";
-import { Arrays, Geometry, Group, Indexed, type IIndexArray } from "../../../lib/src/Scene";
+import { Arrays, Geometry, Group, type IIndexArray, Indexed } from "../../../lib/src/Scene";
 
 
 ///////////////////////////////////////////////////////////////////////////////

@@ -26,8 +26,8 @@ import {
 	makeInputToCommandMap
 } from "./Commands";
 import {
-	type ISurfaceConstructor,
 	Surface as BaseClass,
+	type ISurfaceConstructor,
 } from "./Surface";
 import { DEVELOPER_BUILD, makeLine as makeLineUnderScreenPoint } from "../Tools";
 import { hasBits, setBits } from "../Math/Bits";

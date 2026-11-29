@@ -17,10 +17,10 @@ import {
 	findElement,
 	getNumberSize,
 	getRecordSize,
+	type IPlyHeader,
 	parseHeader,
 	PLY_MAX_HEADER_BYTES,
 	readHeader,
-	type IPlyHeader,
 } from "../../../../lib/src/IO/Readers/PLY/Header";
 
 

@@ -13,7 +13,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Base as BaseClass } from "../../Base";
-import { ShaderBase, type IStatePipelineOptions } from "../../Shaders";
+import { type IStatePipelineOptions, ShaderBase } from "../../Shaders";
 import type { State } from "./State";
 
 

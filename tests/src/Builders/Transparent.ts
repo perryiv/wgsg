@@ -20,13 +20,13 @@ import { PhongShading } from "../../../lib/src/Shaders/PhongShading";
 import {
 	ColorAttribute,
 	CullFace,
+	defaultApplyFunction,
+	defaultResetFunction,
 	Geometry,
 	Group,
 	Indexed,
-	State,
-	defaultApplyFunction,
-	defaultResetFunction,
 	type IStateApplyInput,
+	State,
 } from "../../../lib/src/Scene";
 import { TRANSPARENT_BIN } from "../../../lib/src/Tools/Constants";
 

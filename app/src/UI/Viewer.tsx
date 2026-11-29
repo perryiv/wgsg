@@ -36,12 +36,12 @@ import {
 	Device,
 	getNextId,
 	getReader,
-	Node as SceneNode,
-	TwoSidedLight,
+	Viewer as InternalViewer,
 	Reader,
+	Node as SceneNode,
 	showTriangleEdges,
 	throttle,
-	Viewer as InternalViewer,
+	TwoSidedLight,
 } from "../../../lib/src";
 
 
