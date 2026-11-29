@@ -412,10 +412,13 @@ export class Geometry extends Shape
 
 	/**
 	 * Call the given function once for each topology that the primitives
-	 * have, in the order they first appear. Most geometries have one.
-	 * @param {Function} func - The function to call.
+	 * have, in the order they first appear. Most geometries have one. Strips
+	 * drawn with indices also need their index format, so each topology and
+	 * index format is a separate one.
+	 * @param {Function} func - The function to call with the topology and
+	 * the index format, which is undefined unless they're strips with indices.
 	 */
-	public forEachTopology ( func: ( topology: GPUPrimitiveTopology ) => void ) : void
+	public forEachTopology ( func: ( topology: GPUPrimitiveTopology, stripIndexFormat: ( GPUIndexFormat | undefined ) ) => void ) : void
 	{
 		const primitives = this.#primitives;
 		if ( !primitives )
@@ -426,12 +429,14 @@ export class Geometry extends Shape
 		const count = primitives.length;
 		for ( let i = 0; i < count; ++i )
 		{
-			// Skip it if a primitive list before it has the same topology.
-			const topology = primitives[i].topology;
+			// Skip it if a primitive list before it has the same topology and
+			// index format.
+			const { topology, stripIndexFormat } = primitives[i];
 			let seen = false;
 			for ( let j = 0; j < i; ++j )
 			{
-				if ( topology === primitives[j].topology )
+				const other = primitives[j];
+				if ( ( topology === other.topology ) && ( stripIndexFormat === other.stripIndexFormat ) )
 				{
 					seen = true;
 					break;
@@ -439,7 +444,7 @@ export class Geometry extends Shape
 			}
 			if ( !seen )
 			{
-				func ( topology );
+				func ( topology, stripIndexFormat );
 			}
 		}
 	}

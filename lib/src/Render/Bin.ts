@@ -28,7 +28,7 @@ import { Pipeline } from "./Pipeline";
 import { ProjMatrixGroup } from "./ProjMatrixGroup";
 import { StateGroup } from "./StateGroup";
 import type { IBinSort, Shape, State } from "../Scene";
-import { makePipelineKey, type IPipelineOptions } from "../Shaders";
+import { makePipelineKey, type IGeometryPipelineOptions, type IPipelineOptions } from "../Shaders";
 import { IRenderGraphInfo } from "../Types";
 
 
@@ -150,15 +150,13 @@ export class Bin extends BaseClass
 	 * Get the pipeline. Make it if we have to.
 	 * @param {IRenderGraphInfo} info - The render graph info.
 	 * @param {State} state - The state.
-	 * @param {GPUPrimitiveTopology} topology - The topology of the shapes'
-	 * primitives.
-	 * @param {boolean} [vertexColors] - Whether the shapes have vertex
-	 * colors. The default is false.
-	 * @param {boolean} [texCoords] - Whether the shapes have texture
-	 * coordinates. The default is false.
+	 * @param {IGeometryPipelineOptions} geometry - The options that the
+	 * geometry decides: the topology of the primitives, the index format if
+	 * they're strips with indices, and whether there are vertex colors and
+	 * texture coordinates.
 	 * @returns {Pipeline} The pipeline.
 	 */
-	public getPipeline ( info: IRenderGraphInfo, state: State, topology: GPUPrimitiveTopology, vertexColors = false, texCoords = false ) : Pipeline
+	public getPipeline ( info: IRenderGraphInfo, state: State, geometry: Readonly<IGeometryPipelineOptions> ) : Pipeline
 	{
 		const { shader } = state;
 
@@ -167,7 +165,12 @@ export class Bin extends BaseClass
 			throw new Error ( `State '${state.name}' has invalid shader when getting pipeline` );
 		}
 
+		const { topology, stripIndexFormat, vertexColors, texCoords } = geometry;
 		const options: IPipelineOptions = { ...state.pipelineOptions, topology };
+		if ( stripIndexFormat )
+		{
+			options.stripIndexFormat = stripIndexFormat;
+		}
 		if ( vertexColors )
 		{
 			options.vertexColors = true;

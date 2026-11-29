@@ -140,6 +140,7 @@ export class Draw extends BaseClass
 	#vertexArrays: IVertexArrayName[] = [];
 	#texCoords = false; // Whether the pipeline reads the geometry's texture coordinates.
 	#topology: ( GPUPrimitiveTopology | null ) = null; // The pipeline's, or null to draw all.
+	#stripIndexFormat: ( GPUIndexFormat | undefined ) = undefined; // The pipeline's.
 	#info: ( IRenderGraphInfo | null ) = null;
 	#device: ( number | null ) = null;
 	#frame = 0;
@@ -536,6 +537,7 @@ export class Draw extends BaseClass
 		this.#geometry = null;
 		this.#shader = null;
 		this.#topology = null;
+		this.#stripIndexFormat = undefined;
 	}
 
 	/**
@@ -631,6 +633,7 @@ export class Draw extends BaseClass
 		this.#vertexArrays = shader.getVertexArrays ( options );
 		this.#texCoords = ( true === options.texCoords );
 		this.#topology = options.topology;
+		this.#stripIndexFormat = options.stripIndexFormat;
 	}
 
 	/**
@@ -791,13 +794,16 @@ export class Draw extends BaseClass
 			return;
 		}
 
-		// Draw the primitives with the pipeline's topology. A geometry with
-		// more than one topology is in more than one pipeline, and each one
-		// draws its own.
+		// Draw the primitives with the pipeline's topology, and index format
+		// if they're strips with indices. A geometry with more than one is in
+		// more than one pipeline, and each one draws its own.
 		const topology = this.#topology;
+		const stripIndexFormat = this.#stripIndexFormat;
 		for ( const primitive of primitives )
 		{
-			if ( ( null === topology ) || ( topology === primitive.topology ) )
+			if ( ( null === topology ) || (
+				( topology === primitive.topology ) &&
+				( stripIndexFormat === primitive.stripIndexFormat ) ) )
 			{
 				primitive.accept ( this );
 			}

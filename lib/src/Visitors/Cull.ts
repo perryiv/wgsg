@@ -527,17 +527,18 @@ export class Cull extends BaseClass
 		const depth = ( bin.sorted ? this.getDepth ( shape ) : 0 );
 
 		// Add our shape once for each topology its primitives have, because
-		// the topology is part of the pipeline. Each time it has the same
+		// the topology, and the index format of strips with indices, are part
+		// of the pipeline. Each time it has the same
 		// matrix and depth. When drawn, each pipeline only draws the shape's
 		// primitives with its topology.
-		const add = ( topology: GPUPrimitiveTopology ) =>
+		const add = ( topology: GPUPrimitiveTopology, stripIndexFormat?: GPUIndexFormat ) =>
 		{
 			if ( !shader.supportsTopology ( topology ) )
 			{
 				warnUnsupported ( shader, topology );
 				return;
 			}
-			const pipeline = bin.getPipeline ( info, state, topology, vertexColors, texCoords );
+			const pipeline = bin.getPipeline ( info, state, { topology, stripIndexFormat, vertexColors, texCoords } );
 			const pmg = pipeline.getProjMatrixGroup ( info, this.projMatrix, this.projMatrixKey );
 			const sg = pmg.getStateGroup ( info, state );
 			bin.addShape ( info, { pipeline, pmg, sg, shape, matrix: this.#matrix, depth } );

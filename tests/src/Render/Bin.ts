@@ -120,16 +120,32 @@ export function test ()
 			const state = SolidColor.makeState();
 			expect ( state.pipelineOptions ).not.to.have.property ( "topology" );
 
-			const triangles = bin.getPipeline ( info, state, "triangle-list" );
-			const lines = bin.getPipeline ( info, state, "line-list" );
+			const triangles = bin.getPipeline ( info, state, { topology: "triangle-list" } );
+			const lines = bin.getPipeline ( info, state, { topology: "line-list" } );
 			expect ( lines ).not.to.equal ( triangles );
 			expect ( triangles.topology ).to.equal ( "triangle-list" );
 			expect ( lines.topology ).to.equal ( "line-list" );
 
 			// The same topology shares a pipeline.
-			expect ( bin.getPipeline ( info, state, "line-list" ) ).to.equal ( lines );
+			expect ( bin.getPipeline ( info, state, { topology: "line-list" } ) ).to.equal ( lines );
 			expect ( bin.numPipelines ).to.equal ( 2 );
 			expect ( info.numPipelines ).to.equal ( 2 );
+		} );
+
+		it ( "Should make a pipeline for each index format of strips with indices", function ()
+		{
+			const info = makeRenderGraphInfo();
+			const bin = new Bin();
+			const state = SolidColor.makeState();
+			const none = bin.getPipeline ( info, state, { topology: "line-strip" } );
+			const small = bin.getPipeline ( info, state, { topology: "line-strip", stripIndexFormat: "uint16" } );
+			const large = bin.getPipeline ( info, state, { topology: "line-strip", stripIndexFormat: "uint32" } );
+			expect ( new Set ( [ none, small, large ] ).size ).to.equal ( 3 );
+			expect ( none.options ).not.to.have.property ( "stripIndexFormat" );
+			expect ( small.options.stripIndexFormat ).to.equal ( "uint16" );
+			expect ( large.options.stripIndexFormat ).to.equal ( "uint32" );
+			expect ( bin.getPipeline ( info, state, { topology: "line-strip", stripIndexFormat: "uint16" } ) ).to.equal ( small );
+			expect ( bin.numPipelines ).to.equal ( 3 );
 		} );
 
 		it ( "Should let the first state decide the sort of a layer's bin, and warn once when another disagrees", function ()

@@ -23,6 +23,7 @@ import { makeRenderGraphInfo, Root } from "../../../lib/src/Render";
 import { DEFAULT_DIFFUSE, TRANSPARENT_BIN } from "../../../lib/src/Tools/Constants";
 import type { IVector3, IVector4 } from "../../../lib/src/Types";
 import {
+	Arrays,
 	ColorAttribute,
 	Depth,
 	Geometry,
@@ -434,6 +435,39 @@ export function test ()
 
 			// Between them, and where the square was before it moved, is the background.
 			expectPixel ( pixelAt ( pixels, 0, 0 ), [ 0, 0, 255, 255 ] );
+		} );
+
+		it ( "Should draw strips with 16 and 32 bit indices, and without indices", async function ()
+		{
+			// A square from a triangle strip with 16 bit indices on the left, a
+			// line strip with 32 bit indices through the centers of a row of
+			// pixels on the right, and a smaller square from a triangle strip
+			// without indices below it.
+			const y = LINE_Y;
+			const geom = new Geometry ( {
+				points: new Float32Array ( [
+					-0.9, -0.4, 0.5,   -0.1, -0.4, 0.5,   -0.9, 0.4, 0.5,   -0.1, 0.4, 0.5,
+					0.1, y, 0.5,   0.5, y, 0.5,   0.9, y, 0.5,
+					0.2, -0.9, 0.5,   0.8, -0.9, 0.5,   0.2, -0.6, 0.5,   0.8, -0.6, 0.5 ] ),
+				primitives: [
+					new Indexed ( { topology: "triangle-strip", indices: new Uint16Array ( [ 0, 1, 2, 3 ] ) } ),
+					new Indexed ( { topology: "line-strip", indices: new Uint32Array ( [ 4, 5, 6 ] ) } ),
+					new Arrays ( { topology: "triangle-strip", first: 7, count: 4 } ),
+				],
+			} );
+			const state = SolidColor.makeState();
+			state.addAttribute ( new ColorAttribute ( RED ) );
+			geom.state = state;
+			const scene = new Group();
+			scene.addChild ( geom );
+
+			const pixels = await drawScene ( scene );
+			const red = [ 255, 0, 0, 255 ];
+			expectPixel ( pixelAt ( pixels, -0.5, 0 ), red );
+			expectPixel ( pixelAt ( pixels, 0.3, y ), red );
+			expectPixel ( pixelAt ( pixels, 0.7, y ), red );
+			expectPixel ( pixelAt ( pixels, 0.5, -0.75 ), red );
+			expectPixel ( pixelAt ( pixels, 0.5, 0 ), [ 0, 0, 255, 255 ] );
 		} );
 
 		it ( "Should draw lines without a state as lines", async function ()

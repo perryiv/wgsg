@@ -233,7 +233,7 @@ export abstract class WithMatrices extends BaseClass
 	{
 		// Shortcuts
 		const { device, renderFormat } = Device.instance;
-		const { topology, cullMode, depthWrite } = options;
+		const { topology, stripIndexFormat, cullMode, depthWrite } = options;
 		const arrays = this.getVertexArrays ( options );
 		const colors = arrays.includes ( "colors" );
 
@@ -266,6 +266,7 @@ export abstract class WithMatrices extends BaseClass
 			primitive: {
 				topology,
 				cullMode,
+				...( stripIndexFormat ? { stripIndexFormat } : {} ),
 			},
 			depthStencil: {
 				depthWriteEnabled: depthWrite,
