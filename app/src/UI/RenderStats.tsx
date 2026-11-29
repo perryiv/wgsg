@@ -384,18 +384,29 @@ export function RenderStats()
 				>
 					{ label }
 				</div>
-				<Button
-					disabled = { measuring }
-					onClick = { handleMeasure }
+				<div
+					style = { {
+						display: "flex",
+						flexDirection: "row",
+						gap: "6px",
+						marginTop: "6px",
+					} }
 				>
-					Measure
-				</Button>
-				<Button
-					disabled = { !measured || measuring }
-					onClick = { handleCopy }
-				>
-					{ copied ? "Copied" : "Copy" }
-				</Button>
+					<Button
+						outlined = { true }
+						disabled = { measuring }
+						onClick = { handleMeasure }
+					>
+						Measure
+					</Button>
+					<Button
+						outlined = { true }
+						disabled = { !measured || measuring }
+						onClick = { handleCopy }
+					>
+						{ copied ? "Copied" : "Copy" }
+					</Button>
+				</div>
 			</div>
 		</Panel>
 	);

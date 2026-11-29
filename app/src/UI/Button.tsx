@@ -40,6 +40,7 @@ export interface IButtonProps
 	value?: boolean;
 	radio?: boolean;
 	disabled?: boolean;
+	outlined?: boolean; // A plain button with a border, and not indented.
 }
 
 
@@ -64,7 +65,7 @@ const ignoreChange = () : void =>
 export function Button ( props: IButtonProps )
 {
 	// Get input.
-	const { style, children, onClick, value, radio, disabled = false } = props;
+	const { style, children, onClick, value, radio, disabled = false, outlined = false } = props;
 
 	// Get the application state.
 	const { palette } = useTheme();
@@ -128,6 +129,34 @@ export function Button ( props: IButtonProps )
 						</RegularButton>
 					}
 				/>
+		);
+	}
+	else if ( outlined )
+	{
+		return (
+			<RegularButton
+				variant = "outlined"
+				size = "small"
+				sx = { {
+					color: palette.text.primary,
+					borderColor: palette.text.secondary,
+					textTransform: "none",
+					minWidth: 0,
+					paddingLeft: "8px",
+					paddingRight: "8px",
+					paddingTop: "0px",
+					paddingBottom: "0px",
+					":hover": {
+						color: palette.secondary.main,
+						borderColor: palette.secondary.main,
+					},
+					...style,
+				} }
+				disabled = { disabled }
+				onClick = { handleClick }
+			>
+				{ children }
+			</RegularButton>
 		);
 	}
 	else
