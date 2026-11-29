@@ -889,6 +889,40 @@ export class Surface extends BaseClass
 	}
 
 	/**
+	 * Get an image of the canvas, as a PNG file. The canvas only keeps
+	 * its image until the browser shows it, so this renders a frame and asks
+	 * for the image right away. Only what the canvas draws is in it: where
+	 * the clear color is transparent, which it is by default, so is the
+	 * image, and whatever is behind the canvas on the page is not. It's the
+	 * size of the canvas.
+	 * @returns {Promise<Blob>} The PNG image.
+	 */
+	public getImage () : Promise < Blob >
+	{
+		if ( true === this.isDestroyed() )
+		{
+			return Promise.reject ( new Error ( "Cannot get an image after the surface is destroyed" ) );
+		}
+
+		// Render, and get the image before this task ends.
+		this.render();
+		return new Promise ( ( resolve, reject ) =>
+		{
+			this.canvas.toBlob ( ( blob ) =>
+			{
+				if ( blob )
+				{
+					resolve ( blob );
+				}
+				else
+				{
+					reject ( new Error ( "The canvas gave no image" ) );
+				}
+			}, "image/png" );
+		} );
+	}
+
+	/**
 	 * Get the frame information.
 	 * @returns {IFrameInfo} The frame information.
 	 */

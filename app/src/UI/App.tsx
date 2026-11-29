@@ -18,6 +18,7 @@ import { RenderStats } from "./RenderStats";
 import { Panel } from "./Panel";
 import { useTheme } from "@mui/material";
 import { useViewerStore } from "../State";
+import { copyScreenshot, saveScreenshot } from "../Tools/Screenshot";
 import { Viewer } from "./Viewer";
 import {
 	useCallback,
@@ -245,6 +246,36 @@ export function App()
 		Device.simulateLost();
 	},
 	[] );
+
+	//
+	// Copy a screenshot of the current viewer to the clipboard.
+	//
+	const handleCopyScreenshot = useCallback ( () =>
+	{
+		if ( viewer )
+		{
+			copyScreenshot ( viewer ).catch ( ( error: unknown ) =>
+			{
+				console.error ( "Failed to copy the screenshot:", error );
+			} );
+		}
+	},
+	[ viewer ] );
+
+	//
+	// Save a screenshot of the current viewer to a file.
+	//
+	const handleSaveScreenshot = useCallback ( () =>
+	{
+		if ( viewer )
+		{
+			saveScreenshot ( viewer ).catch ( ( error: unknown ) =>
+			{
+				console.error ( "Failed to save the screenshot:", error );
+			} );
+		}
+	},
+	[ viewer ] );
 
 	//
 	// Handle the 16-bit indices button.
@@ -519,6 +550,19 @@ export function App()
 					{ verticalSpace() }
 					<Button
 						disabled = { disabled }
+						onClick = { handleCopyScreenshot }
+					>
+						Copy screenshot
+					</Button>
+					<Button
+						disabled = { disabled }
+						onClick = { handleSaveScreenshot }
+					>
+						Save screenshot
+					</Button>
+					{ verticalSpace() }
+					<Button
+						disabled = { disabled }
 						onClick = { handleShowStats }
 						value = { showStats }
 					>
@@ -593,8 +637,10 @@ export function App()
 		cullBackFaces,
 		edgesVisible,
 		handleAllowAnimations,
+		handleCopyScreenshot,
 		handleCullBackFaces,
 		handleFrustumCulling,
+		handleSaveScreenshot,
 		handleShowBoundingBoxes,
 		handleShowGrid,
 		handleShowStats,
