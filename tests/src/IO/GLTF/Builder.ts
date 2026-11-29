@@ -16,10 +16,13 @@ import { Cancelled } from "../../../../lib/src/IO";
 import { expect } from "chai";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
 import { PhongShading } from "../../../../lib/src/Shaders/PhongShading";
+import { SolidColor } from "../../../../lib/src/Shaders/SolidColor";
 import { TRANSPARENT_BIN } from "../../../../lib/src/Tools/Constants";
 import { mat4, quat, vec3 } from "gl-matrix";
 import {
 	GLTF_FLOAT,
+	GLTF_LINE_LOOP,
+	GLTF_LINE_STRIP,
 	GLTF_LINES,
 	GLTF_POINTS,
 	GLTF_TRIANGLE_FAN,
@@ -31,6 +34,7 @@ import {
 } from "../../../../lib/src/IO/Readers/GLTF/Types";
 import {
 	Arrays,
+	CullFace,
 	Geometry,
 	Group,
 	Indexed,
@@ -278,15 +282,122 @@ export function test ()
 				expect ( prims.count ).to.equal ( 3 );
 			} );
 
-			it ( "Should skip points and lines, with a warning", async function ()
+			it ( "Should read points and lines, with and without indices", async function ()
+			{
+				const maker = new GltfMaker();
+				const POSITION = maker.addPoints ( [ 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0,   0, 0, 1 ] );
+				const indices = maker.addAccessor ( [ 0, 1,   1, 2,   2, 3 ], GLTF_UNSIGNED_SHORT, "SCALAR" );
+				maker.addMeshNode ( [
+					{ attributes: { POSITION }, mode: GLTF_POINTS },
+					{ attributes: { POSITION }, mode: GLTF_POINTS, indices },
+					{ attributes: { POSITION }, mode: GLTF_LINES },
+					{ attributes: { POSITION }, mode: GLTF_LINES, indices },
+				] );
+				const [ points, indexedPoints, lines, indexedLines ] = getGeometries ( await read ( maker.glb() ) );
+
+				// Without indices, every vertex is a point, and every two are a line,
+				// without the one left over.
+				for ( const [ geom, topology, count ] of [ [ points, "point-list", 5 ], [ lines, "line-list", 4 ] ] as const )
+				{
+					const prims = geom.primitives![0];
+					expect ( prims ).to.be.instanceOf ( Arrays );
+					expect ( prims.topology ).to.equal ( topology );
+					expect ( ( prims as Arrays ).first ).to.equal ( 0 );
+					expect ( ( prims as Arrays ).count ).to.equal ( count );
+				}
+
+				// With indices, they're used as they are.
+				expect ( indexedPoints.primitives![0].topology ).to.equal ( "point-list" );
+				expect ( getIndices ( indexedPoints ) ).to.deep.equal ( [ 0, 1, 1, 2, 2, 3 ] );
+				expect ( indexedLines.primitives![0].topology ).to.equal ( "line-list" );
+				expect ( getIndices ( indexedLines ) ).to.deep.equal ( [ 0, 1, 1, 2, 2, 3 ] );
+			} );
+
+			it ( "Should turn line strips and loops into lists, with or without indices", async function ()
+			{
+				const SQUARE = [ 0, 0, 0,   1, 0, 0,   1, 1, 0,   0, 1, 0 ];
+				const order = [ 0, 1, 2, 3 ];
+				for ( const [ mode, expected ] of [
+					[ GLTF_LINE_STRIP, [ 0, 1,   1, 2,   2, 3 ] ],
+					[ GLTF_LINE_LOOP, [ 0, 1,   1, 2,   2, 3,   3, 0 ] ],
+				] as const )
+				{
+					// With indices, in a different order than the points.
+					const indexed = new GltfMaker();
+					const POSITION = indexed.addPoints ( SQUARE );
+					const reversed = [ 3, 2, 1, 0 ];
+					const indices = indexed.addAccessor ( reversed, GLTF_UNSIGNED_SHORT, "SCALAR" );
+					indexed.addMeshNode ( [ { attributes: { POSITION }, indices, mode } ] );
+					const geom = await readOne ( indexed.glb() );
+					expect ( geom.primitives![0].topology ).to.equal ( "line-list" );
+					expect ( getIndices ( geom ), `mode ${mode}` ).to.deep.equal ( expected.map ( ( i ) => reversed[i] ) );
+
+					// Without indices, the vertices are in order.
+					const plain = new GltfMaker();
+					plain.addMeshNode ( [ { attributes: { POSITION: plain.addPoints ( SQUARE ) }, mode } ] );
+					const flat = await readOne ( plain.glb() );
+					expect ( flat.primitives![0].topology ).to.equal ( "line-list" );
+					expect ( getIndices ( flat ).map ( ( i ) => order[i] ), `mode ${mode}` ).to.deep.equal ( expected );
+				}
+			} );
+
+			it ( "Should draw points and lines without lighting, in the base color plus the emissive color", async function ()
+			{
+				const maker = new GltfMaker();
+				const POSITION = maker.addPoints ( TRIANGLE_POINTS );
+				const material = maker.addMaterial ( {
+					pbrMetallicRoughness: { baseColorFactor: [ 0.5, 0.25, 0.8, 1 ] },
+					emissiveFactor: [ 0.25, 0.25, 0.5 ],
+				} );
+				maker.addMeshNode ( [
+					{ attributes: { POSITION }, mode: GLTF_POINTS, material },
+					{ attributes: { POSITION }, mode: GLTF_LINES, material },
+					{ attributes: { POSITION }, material },
+				] );
+				const [ points, lines, triangle ] = getGeometries ( await read ( maker.glb() ) );
+
+				// The points and lines share a state without lighting, and the sum
+				// is never more than one.
+				expect ( points.state ).to.equal ( lines.state );
+				const state = points.state!;
+				expect ( state.shader ).to.equal ( SolidColor.instance );
+				expect ( getColor ( state ) ).to.deep.equal ( [ 0.75, 0.5, 1, 1 ] );
+				expect ( state.getAttribute ( TwoSidedLight.getClassName() ) ).to.be.null;
+				expect ( state.getAttribute ( CullFace.getClassName() ) ).to.be.null;
+
+				// The triangle with the same material is lit.
+				expect ( triangle.state ).not.to.equal ( state );
+				expect ( triangle.state!.shader ).to.equal ( FlatShading.instance );
+			} );
+
+			it ( "Should draw semi-transparent lines in the transparent bin, not as two sides", async function ()
+			{
+				const maker = new GltfMaker();
+				const POSITION = maker.addPoints ( TRIANGLE_POINTS );
+				const material = maker.addMaterial ( {
+					pbrMetallicRoughness: { baseColorFactor: [ 1, 0, 0, 0.5 ] },
+					alphaMode: "BLEND",
+					doubleSided: true,
+				} );
+				maker.addMeshNode ( [ { attributes: { POSITION }, mode: GLTF_LINES, material } ] );
+				const geom = await readOne ( maker.glb() );
+				const state = geom.state!;
+				expect ( state.shader ).to.equal ( SolidColor.instance );
+				expect ( state.bin ).to.equal ( TRANSPARENT_BIN );
+				expect ( state.binSort ).to.equal ( "back-to-front" );
+				expect ( state.pipelineOptions.depthWrite ).to.be.false;
+				expect ( getColor ( state ) ).to.deep.equal ( [ 1, 0, 0, 0.5 ] );
+			} );
+
+			it ( "Should skip primitives with unknown modes, with a warning", async function ()
 			{
 				const maker = new GltfMaker();
 				const POSITION = maker.addPoints ( TRIANGLE_POINTS );
 				maker.addMeshNode ( [
-					{ attributes: { POSITION }, mode: GLTF_LINES },
+					{ attributes: { POSITION }, mode: 9 },
 					{ attributes: { POSITION } },
-					{ attributes: { POSITION }, mode: GLTF_POINTS },
-					{ attributes: { POSITION }, mode: GLTF_LINES },
+					{ attributes: { POSITION }, mode: 7 },
+					{ attributes: { POSITION }, mode: 9 },
 				] );
 				const warnings: string[] = [];
 				const original = console.warn;
@@ -301,7 +412,8 @@ export function test ()
 					console.warn = original;
 				}
 				expect ( geom.primitives![0] ).to.be.instanceOf ( Arrays );
-				expect ( warnings ).to.deep.equal ( [ "Skipped glTF primitives that are not supported yet: 2 lines, 1 points" ] );
+				expect ( geom.primitives![0].topology ).to.equal ( "triangle-list" );
+				expect ( warnings ).to.deep.equal ( [ "Skipped glTF primitives with unknown modes: 2 with mode 9, 1 with mode 7" ] );
 			} );
 
 			it ( "Should turn triangle strips and fans into lists, with or without indices", async function ()
@@ -373,15 +485,15 @@ export function test ()
 				expect ( await getMessage ( maker.glb() ) ).to.include ( "has vertex index 3, but there are 3 vertices" );
 			} );
 
-			it ( "Should say when there are no triangles", async function ()
+			it ( "Should say when there is nothing to draw", async function ()
 			{
 				const maker = new GltfMaker();
 				const POSITION = maker.addPoints ( TRIANGLE_POINTS );
-				maker.addMeshNode ( [ { attributes: { POSITION }, mode: GLTF_LINES } ] );
-				expect ( await getMessage ( maker.glb() ) ).to.equal ( "Error reading glTF file: The glTF file has no triangles to draw" );
+				maker.addMeshNode ( [ { attributes: { POSITION }, mode: 9 } ] );
+				expect ( await getMessage ( maker.glb() ) ).to.equal ( "Error reading glTF file: The glTF file has nothing to draw" );
 
 				const empty = new GltfMaker();
-				expect ( await getMessage ( empty.glb() ) ).to.include ( "no triangles to draw" );
+				expect ( await getMessage ( empty.glb() ) ).to.include ( "nothing to draw" );
 			} );
 		} );
 

@@ -17,9 +17,16 @@
 //	by more than one node is shared, unless the nodes scale it differently.
 //	Accessors used by more than one primitive share their arrays.
 //
-//	Triangle lists are read as they are. Triangle strips and fans are turned
-//	into lists (see Algorithms/Triangles.ts), so that everything else only
-//	has to handle lists. Points and lines are skipped with a warning.
+//	Triangle lists, line lists, and points are read as they are. Triangle
+//	strips and fans are turned into triangle lists (see
+//	Algorithms/Triangles.ts), and line strips and loops into line lists (see
+//	Algorithms/Lines.ts), so that everything else only has to handle lists.
+//	Primitives with an unknown mode are skipped with a warning.
+//
+//	Points and lines are drawn without lighting, with SolidColor, in the sum
+//	of the base color and the emissive color, as glTF suggests for points
+//	and lines without normals. They use the base color texture, the alpha
+//	mode, and the vertex colors like triangles do.
 //
 //	Each material becomes a state with a Material attribute: the base color
 //	is its diffuse and ambient color, and the emissive color, times the
@@ -64,9 +71,10 @@
 
 import { Array1 } from "../../../Arrays";
 import { makeVertexSequence, toTriangles } from "../../../Algorithms/Triangles";
+import { toLines } from "../../../Algorithms/Lines";
 import { buildTransparentScene } from "../../../Builders/Transparent";
 import { Cancelled } from "../../Cancelled";
-import { FlatShading, PhongShading } from "../../../Shaders";
+import { FlatShading, PhongShading, SolidColor } from "../../../Shaders";
 import { decodeImage, getImageBytes, getSamplerSettings, type IImageDecoder } from "./Images";
 import { getErrorMessage } from "../../Functions";
 import { getShininess, getSpecular } from "./Specular";
@@ -129,13 +137,12 @@ const WORK_TIME = 50;
 // shows. It's a guess at what looks right.
 const MIN_TRANSMISSION_ALPHA = 0.25;
 
-// The names of the primitive modes that are skipped, for the warning.
-const SKIPPED_MODE_NAMES: Readonly<Record<number, string>> = {
-	[GLTF_POINTS]: "points",
-	[GLTF_LINES]: "lines",
-	[GLTF_LINE_LOOP]: "line loops",
-	[GLTF_LINE_STRIP]: "line strips",
-};
+// The topologies of the line modes, which are all turned into lists.
+const LINE_TOPOLOGIES = {
+	[GLTF_LINES]: "line-list",
+	[GLTF_LINE_LOOP]: "line-loop",
+	[GLTF_LINE_STRIP]: "line-strip",
+} as const;
 
 // The topologies of the triangle modes, which are all turned into lists.
 const TRIANGLE_TOPOLOGIES = {
@@ -251,6 +258,7 @@ export class Builder
 	readonly #indices = new Map < number, IIndexArray > ();
 	readonly #flipped = new Map < string, IIndexArray > ();
 	readonly #triangles = new Map < string, IIndexArray > ();
+	readonly #lines = new Map < string, IIndexArray > ();
 	readonly #states = new Map < string, State > ();
 	readonly #transparentStates = new Map < string, { back: State, front: State } > ();
 
@@ -294,8 +302,8 @@ export class Builder
 	}
 
 	/**
-	 * Get the number of primitives that were skipped because they are not
-	 * triangles.
+	 * Get the number of primitives that were skipped because their mode is
+	 * unknown.
 	 * @returns {number} The number of primitives.
 	 */
 	public get numSkipped () : number
@@ -335,16 +343,15 @@ export class Builder
 		// Say if anything was skipped.
 		if ( this.#skipped.size > 0 )
 		{
-			const counts = [ ...this.#skipped ].map ( ( [ mode, count ] ) =>
-				`${count} ${SKIPPED_MODE_NAMES[mode] ?? `with mode ${mode}`}` );
-			console.warn ( `Skipped glTF primitives that are not supported yet: ${counts.join ( ", " )}` );
+			const counts = [ ...this.#skipped ].map ( ( [ mode, count ] ) => `${count} with mode ${mode}` );
+			console.warn ( `Skipped glTF primitives with unknown modes: ${counts.join ( ", " )}` );
 		}
 		this.#warnings.forEach ( ( warning ) => { console.warn ( warning ); } );
 
 		// There has to be something to draw.
 		if ( scene.empty )
 		{
-			throw new Error ( "The glTF file has no triangles to draw" );
+			throw new Error ( "The glTF file has nothing to draw" );
 		}
 
 		// The final progress.
@@ -527,13 +534,14 @@ export class Builder
 	 * its front faces.
 	 * @param {IGltfPrimitive} primitive The primitive.
 	 * @param {IMatrix33 | null} leftover The matrix to multiply the points by, if any.
-	 * @returns {SceneNode | null} The geometry or scene, or null if it is not triangles.
+	 * @returns {SceneNode | null} The geometry or scene, or null if its mode
+	 * is unknown.
 	 */
 	protected buildPrimitive ( primitive: Readonly<IGltfPrimitive>, leftover: ( IMatrix33 | null ) ) : ( SceneNode | null )
 	{
-		// Skip what isn't triangles.
+		// Skip unknown modes.
 		const mode = ( primitive.mode ?? GLTF_TRIANGLES );
-		if ( !isTriangleMode ( mode ) )
+		if ( ( !isTriangleMode ( mode ) ) && ( !isLineMode ( mode ) ) && ( GLTF_POINTS !== mode ) )
 		{
 			this.#skipped.set ( mode, ( ( this.#skipped.get ( mode ) ?? 0 ) + 1 ) );
 			return null;
@@ -569,6 +577,19 @@ export class Builder
 		if ( texCoords && ( texCoords.values?.length !== ( numVertices * 2 ) ) )
 		{
 			throw new Error ( `There are ${( texCoords.values?.length ?? 0 ) / 2} texture coordinates but ${numVertices} points` );
+		}
+
+		// Points and lines are drawn without lighting, with the material's
+		// state for them.
+		if ( !isTriangleMode ( mode ) )
+		{
+			const primitives = ( ( GLTF_POINTS === mode ) ?
+				this.makePoints ( primitive.indices, numVertices ) :
+				this.makeLines ( primitive.indices, mode, numVertices ) );
+			const geom = new Geometry ( { points, normals, colors, texCoords, primitives } );
+			void geom.box; // Calculate the bounds now, to speed things up later.
+			geom.state = this.getUnlitState ( primitive.material );
+			return geom;
 		}
 
 		// Make the list of triangles. Without indices, every three vertices
@@ -760,6 +781,66 @@ export class Builder
 	}
 
 	/**
+	 * Make the primitives of points. Without indices, each vertex is a point.
+	 * @param {number | undefined} index The index of the accessor of the
+	 * indices, if any.
+	 * @param {number} numVertices The number of vertices.
+	 * @returns {Arrays | Indexed} The primitives.
+	 */
+	protected makePoints ( index: ( number | undefined ), numVertices: number ) : ( Arrays | Indexed )
+	{
+		const topology = "point-list";
+		return ( ( undefined === index ) ?
+			new Arrays ( { topology, first: 0, count: numVertices } ) :
+			new Indexed ( { topology, indices: this.getIndices ( index, numVertices ) } ) );
+	}
+
+	/**
+	 * Make the primitives of lines. A list without indices uses every two
+	 * vertices as a line, and a list with indices uses them as they are.
+	 * Strips and loops are turned into lists.
+	 * @param {number | undefined} index The index of the accessor of the
+	 * indices, if any.
+	 * @param {ILineMode} mode The line mode.
+	 * @param {number} numVertices The number of vertices.
+	 * @returns {Arrays | Indexed} The primitives.
+	 */
+	protected makeLines ( index: ( number | undefined ), mode: ILineMode, numVertices: number ) : ( Arrays | Indexed )
+	{
+		const topology = "line-list";
+		if ( GLTF_LINES !== mode )
+		{
+			return new Indexed ( { topology, indices: this.getLines ( index, mode, numVertices ) } );
+		}
+		return ( ( undefined === index ) ?
+			new Arrays ( { topology, first: 0, count: ( numVertices - ( numVertices % 2 ) ) } ) :
+			new Indexed ( { topology, indices: this.getIndices ( index, numVertices ) } ) );
+	}
+
+	/**
+	 * Get the list of lines of a strip or loop. Those with indices are
+	 * shared like the other indices.
+	 * @param {number | undefined} index The index of the accessor, if any.
+	 * @param {number} mode The strip or loop mode.
+	 * @param {number} numVertices The number of vertices.
+	 * @returns {IIndexArray} The array.
+	 */
+	protected getLines ( index: ( number | undefined ), mode: ILineMode, numVertices: number ) : IIndexArray
+	{
+		const key = `${mode} ${index ?? "none"} ${numVertices}`;
+		let array = this.#lines.get ( key );
+		if ( !array )
+		{
+			const vertices = ( ( undefined === index ) ?
+				makeVertexSequence ( 0, numVertices ) :
+				this.getIndices ( index, numVertices ).values! );
+			array = new Array1 ( toLines ( LINE_TOPOLOGIES[mode], vertices ) );
+			this.#lines.set ( key, array );
+		}
+		return array;
+	}
+
+	/**
 	 * Get the texture coordinates of an accessor, which can be shared.
 	 * @param {number} index The index of the accessor.
 	 * @returns {Array1<Float32Array>} The array.
@@ -890,6 +971,26 @@ export class Builder
 		if ( !state )
 		{
 			state = this.makeState ( index, hasNormals );
+			this.#states.set ( key, state );
+		}
+		return state;
+	}
+
+	/**
+	 * Get the state for points and lines with a material. They're drawn
+	 * without lighting, so they don't need normals, and they have no faces
+	 * to cull or light on two sides. Primitives with the same material share
+	 * it.
+	 * @param {number | undefined} index The index of the material, if any.
+	 * @returns {State} The state.
+	 */
+	protected getUnlitState ( index: ( number | undefined ) ) : State
+	{
+		const key = `${index ?? "none"} unlit`;
+		let state = this.#states.get ( key );
+		if ( !state )
+		{
+			state = this.makeUnlitState ( index );
 			this.#states.set ( key, state );
 		}
 		return state;
@@ -1103,6 +1204,45 @@ export class Builder
 		}
 		return state;
 	}
+
+	/**
+	 * Make a new state for points and lines, as getUnlitState() describes.
+	 * The color is the sum of the base color and the emissive color, as
+	 * glTF suggests for points and lines without lighting, up to one.
+	 * @param {number | undefined} index The index of the material, if any.
+	 * @returns {State} The state.
+	 */
+	protected makeUnlitState ( index: ( number | undefined ) ) : State
+	{
+		// The color.
+		const material = this.getMaterial ( index );
+		const color = this.getMaterialColor ( index );
+		const emission = this.getEmission ( index );
+		const diffuse: IVector4 = [
+			Math.min ( 1, ( color[0] + emission[0] ) ),
+			Math.min ( 1, ( color[1] + emission[1] ) ),
+			Math.min ( 1, ( color[2] + emission[2] ) ),
+			color[3],
+		];
+
+		// Make the state.
+		const state = SolidColor.makeState();
+		state.addAttribute ( new Material ( { diffuse, ...this.getAlphaMask ( material, index ) } ) );
+		const texture = this.getTexture ( material?.pbrMetallicRoughness?.baseColorTexture );
+		if ( texture )
+		{
+			state.addAttribute ( new TextureSet ( { diffuse: texture } ) );
+		}
+
+		// Semi-transparent ones are drawn like semi-transparent triangles.
+		if ( isTransparent ( material, index ) )
+		{
+			state.addAttribute ( new Depth ( { write: false } ) );
+			state.bin = TRANSPARENT_BIN;
+			state.binSort = "back-to-front";
+		}
+		return state;
+	}
 }
 
 
@@ -1119,4 +1259,20 @@ type ITriangleMode = keyof typeof TRIANGLE_TOPOLOGIES;
 const isTriangleMode = ( mode: number ) : mode is ITriangleMode =>
 {
 	return ( mode in TRIANGLE_TOPOLOGIES );
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * See if the primitive mode is lines: a list, strip, or loop.
+ * @param {number} mode The mode.
+ * @returns {boolean} True if it is.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+type ILineMode = keyof typeof LINE_TOPOLOGIES;
+
+const isLineMode = ( mode: number ) : mode is ILineMode =>
+{
+	return ( mode in LINE_TOPOLOGIES );
 };
