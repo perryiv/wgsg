@@ -17,6 +17,7 @@
 import { BaseHandler } from "../../../lib/src/Events/Handlers/BaseHandler";
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
+import { needsPage } from "../Helpers/Page";
 import { Grid } from "../../../lib/src/Decorators";
 import { SphereNode } from "../../../lib/src/Scene/Nodes";
 import { Viewer } from "../../../lib/src/Viewers/Viewer";
@@ -186,6 +187,8 @@ export function test ()
 	{
 		this.beforeAll ( async function ()
 		{
+			needsPage ( this );
+
 			if ( !Device.valid )
 			{
 				await Device.init();

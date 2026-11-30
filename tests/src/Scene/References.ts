@@ -17,6 +17,7 @@ import { Array1 } from "../../../lib/src/Arrays";
 import { Base } from "../../../lib/src/Base";
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
+import { needsPage } from "../Helpers/Page";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
 import { Geometry, Group, ProjectionNode, Node as SceneNode, SphereNode, Transform } from "../../../lib/src/Scene/Nodes";
 import { Indexed } from "../../../lib/src/Scene/Primitives/Indexed";
@@ -1126,6 +1127,11 @@ export function test ()
 
 		describe ( "Viewer", function ()
 		{
+			this.beforeAll ( function ()
+			{
+				needsPage ( this );
+			} );
+
 			it ( "Should count the new model scene instead of the old one", function ()
 			{
 				const viewer = new Viewer ( { canvas: document.createElement ( "canvas" ) } );

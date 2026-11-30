@@ -9,7 +9,9 @@
 ###############################################################################
 #
 #	Continuous integration. Type-checks, lints, builds the app, and runs the
-#	command-line tests. The browser tests need WebGPU, so they are not run here.
+#	command-line tests. It also runs the browser's tests in Node, with Dawn
+#	drawing on a software Vulkan driver. The tests that need a web page, like
+#	the ones that make a canvas, skip themselves there.
 #
 ###############################################################################
 
@@ -95,3 +97,13 @@ jobs:
       - name: Run command-line tests
         working-directory: tests
         run: npm test
+
+      # The runner has no GPU, so Dawn draws with Mesa's software driver.
+      - name: Install software Vulkan
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan1 mesa-vulkan-drivers
+
+      - name: Run Dawn tests
+        working-directory: tests
+        run: npm run test-dawn

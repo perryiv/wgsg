@@ -13,6 +13,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { expect } from "chai";
+import { needsPage } from "../Helpers/Page";
 import { Device } from "../../../lib/src/Tools/Device";
 import { loseDevice, restoreDevice } from "../Helpers/DeviceLoss";
 
@@ -53,6 +54,11 @@ export function test ()
 
 			// The shaders draw in its sRGB version.
 			expect ( device.renderFormat ).to.equal ( `${preferredFormat}-srgb` );
+		} );
+
+		it ( "Can configure a canvas to draw with it", function ()
+		{
+			needsPage ( this );
 
 			const canvas = document.createElement ( "canvas" );
 			expect ( canvas ).to.exist;
