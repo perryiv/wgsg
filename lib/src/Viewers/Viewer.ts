@@ -993,15 +993,15 @@ export class Viewer extends BaseClass
 		}
 
 		const handler = this.eventHandlerOrNavigator;
-		const event = this.makeEvent ( "mouse_move", input );
-		handler.handleEvent ( event );
-		this.clientListeners.notify ( event );
+		const move = this.makeEvent ( "mouse_move", input );
+		handler.handleEvent ( move );
+		this.clientListeners.notify ( move );
 
 		if ( buttons )
 		{
-			event.type = "mouse_drag"; // Use all the same event data.
-			handler.handleEvent ( event );
-			this.clientListeners.notify ( event );
+			const drag = this.makeEvent ( "mouse_drag", input ); // Make a separate object.
+			handler.handleEvent ( drag );
+			this.clientListeners.notify ( drag );
 		}
 	}
 
