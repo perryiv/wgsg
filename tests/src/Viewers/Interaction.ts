@@ -266,6 +266,40 @@ export function test ()
 				] );
 			} );
 
+			it ( "Should send mouse_drag as its own event, so the mouse_move event stays a move", function ()
+			{
+				const v = viewer = makeViewer();
+				const handler = new RecordingHandler();
+				v.pushEventHandler ( handler );
+				const received = listenToAll ( v );
+
+				v.mouseDown ( mouse ( "mousedown", { x: 100, y: 100, buttons: 1 } ) );
+				const input = mouse ( "mousemove", { x: 101, y: 100, buttons: 1 } );
+				v.mouseMove ( input );
+
+				for ( const list of [ received, handler.received ] )
+				{
+					const [ , move, drag ] = list;
+					expect ( move.type ).to.equal ( "mouse_move" );
+					expect ( drag.type ).to.equal ( "mouse_drag" );
+					expect ( move.event.type ).to.equal ( "mouse_move" );
+					expect ( drag.event.type ).to.equal ( "mouse_drag" );
+					expect ( drag.event ).to.not.equal ( move.event );
+
+					// Both have the same input state.
+					expect ( drag.event.event ).to.equal ( input );
+					expect ( move.event.event ).to.equal ( input );
+					expect ( drag.event.current ).to.deep.equal ( move.event.current );
+					expect ( drag.event.previous ).to.deep.equal ( move.event.previous );
+					expect ( drag.event.pressed ).to.deep.equal ( move.event.pressed );
+					expect ( Array.from ( drag.event.buttonsDown ) ).to.deep.equal ( Array.from ( move.event.buttonsDown ) );
+				}
+
+				// The handler and the listeners get the same objects.
+				expect ( received[1].event ).to.equal ( handler.received[1].event );
+				expect ( received[2].event ).to.equal ( handler.received[2].event );
+			} );
+
 			it ( "Should send mouse_move without mouse_drag when no button is down", function ()
 			{
 				const v = viewer = makeViewer();
