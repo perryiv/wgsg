@@ -1056,6 +1056,7 @@ export class Viewer extends BaseClass
 				button: input.button,
 				distance,
 			};
+			handler.handleEvent ( mouseEvent );
 			this.clientListeners.notify ( mouseEvent );
 		}
 
