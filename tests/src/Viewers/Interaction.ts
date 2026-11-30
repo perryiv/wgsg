@@ -220,7 +220,7 @@ export function test ()
 				] );
 			} );
 
-			it ( "Should give the event handler every event except mouse_distance", function ()
+			it ( "Should give the event handler every mouse and key event", function ()
 			{
 				const v = viewer = makeViewer();
 				const handler = new RecordingHandler();
@@ -234,9 +234,26 @@ export function test ()
 				v.keyUp ( key ( "keyup", "KeyQ" ) );
 
 				expect ( typesOf ( handler.received ) ).to.deep.equal ( [
-					"mouse_down", "mouse_move", "mouse_drag", "mouse_up",
+					"mouse_down", "mouse_move", "mouse_drag", "mouse_up", "mouse_distance",
 					"mouse_wheel", "mouse_out", "mouse_in", "key_down", "key_up",
 				] );
+			} );
+
+			it ( "Should give the handler and the listeners the same mouse_distance event, with the distance", function ()
+			{
+				const v = viewer = makeViewer();
+				const handler = new RecordingHandler();
+				v.pushEventHandler ( handler );
+				const received = listenToAll ( v );
+
+				drag ( v );
+
+				const fromHandler = handler.received[4].event;
+				const fromListener = received[4].event;
+				expect ( fromHandler.type ).to.equal ( "mouse_distance" );
+				expect ( fromHandler ).to.equal ( fromListener );
+				expect ( ( fromHandler as IMouseDistanceEvent ).distance ).to.equal ( 10 );
+				expect ( ( fromHandler as IMouseDistanceEvent ).button ).to.equal ( 0 );
 			} );
 
 			it ( "Should give the handler each event before the listeners", function ()
