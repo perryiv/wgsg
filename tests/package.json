@@ -10,11 +10,12 @@
     "clear": "clear",
     "dev": "vite",
     "lint": "eslint --ext .ts ./src",
-    "test": "mocha ./src/main.ts",
+    "test": "npm run test-no-gpu && npm run test-dawn",
     "test-dawn": "node dawn/build.mjs && VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json mocha --timeout 60000 dawn/bundle.mjs",
+    "test-no-gpu": "mocha ./src/main.ts",
     "watch": "npm run watch-lint",
     "watch-lint": "chokidar \"src/**/*.ts\" --initial --silent --command \"npm run clear && npm run compile && npm run lint && echo watching ...\"",
-    "watch-test": "chokidar \"src/**/*.ts\" --initial --silent --command \"npm run test && echo watching ...\""
+    "watch-test": "chokidar \"src/**/*.ts\" --initial --silent --command \"npm run test-no-gpu && echo watching ...\""
   },
   "mocha": {
     "node-option": [ "import=tsx" ]
