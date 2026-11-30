@@ -17,7 +17,7 @@
 import { BaseHandler } from "../../../lib/src/Events/Handlers/BaseHandler";
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
-import { needsPage } from "../Helpers/Page";
+import { makeSurfaceInput } from "../Helpers/Page";
 import { Grid } from "../../../lib/src/Decorators";
 import { SphereNode } from "../../../lib/src/Scene/Nodes";
 import { Viewer } from "../../../lib/src/Viewers/Viewer";
@@ -83,8 +83,7 @@ class RecordingHandler extends BaseHandler
  */
 const makeViewer = ( input?: { noMouseEvents?: boolean, noKeyboardEvents?: boolean } ) : Viewer =>
 {
-	const canvas = document.createElement ( "canvas" );
-	const viewer = new Viewer ( { canvas, ...input } );
+	const viewer = new Viewer ( { ...makeSurfaceInput(), ...input } );
 	viewer.resize ( SIZE, SIZE );
 	viewer.modelScene = new SphereNode ( { center: [ 0, 0, 0 ], radius: 1 } );
 	viewer.viewAll ( { animate: false } );
@@ -187,8 +186,6 @@ export function test ()
 	{
 		this.beforeAll ( async function ()
 		{
-			needsPage ( this );
-
 			if ( !Device.valid )
 			{
 				await Device.init();

@@ -17,7 +17,7 @@ import { Array1 } from "../../../lib/src/Arrays";
 import { Base } from "../../../lib/src/Base";
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
-import { needsPage } from "../Helpers/Page";
+import { makeSurfaceInput } from "../Helpers/Page";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
 import { Geometry, Group, ProjectionNode, Node as SceneNode, SphereNode, Transform } from "../../../lib/src/Scene/Nodes";
 import { Indexed } from "../../../lib/src/Scene/Primitives/Indexed";
@@ -1127,14 +1127,9 @@ export function test ()
 
 		describe ( "Viewer", function ()
 		{
-			this.beforeAll ( function ()
-			{
-				needsPage ( this );
-			} );
-
 			it ( "Should count the new model scene instead of the old one", function ()
 			{
-				const viewer = new Viewer ( { canvas: document.createElement ( "canvas" ) } );
+				const viewer = new Viewer ( makeSurfaceInput() );
 				const first = makeGeometry();
 				const second = makeGeometry();
 				viewer.modelScene = first;
@@ -1152,7 +1147,7 @@ export function test ()
 				const scene = makeGeometry();
 				other.addChild ( scene );
 
-				const viewer = new Viewer ( { canvas: document.createElement ( "canvas" ) } );
+				const viewer = new Viewer ( makeSurfaceInput() );
 				viewer.modelScene = scene;
 				expect ( scene.refCount ).to.equal ( 2 );
 				viewer.destroy();
@@ -1162,7 +1157,7 @@ export function test ()
 
 			it ( "Should use the model scene while it is shown", function ()
 			{
-				const viewer = new Viewer ( { canvas: document.createElement ( "canvas" ) } );
+				const viewer = new Viewer ( makeSurfaceInput() );
 				const scene = makeGeometry();
 				viewer.modelScene = scene;
 				expect ( scene.refCount ).to.equal ( 1 );
@@ -1174,7 +1169,7 @@ export function test ()
 
 			it ( "Should keep the GPU buffers when the same model scene is set again", async function ()
 			{
-				const viewer = new Viewer ( { canvas: document.createElement ( "canvas" ) } );
+				const viewer = new Viewer ( makeSurfaceInput() );
 				const scene = makeGeometry();
 				viewer.modelScene = scene;
 				const buffer = scene.points!.buffer!;
@@ -1187,7 +1182,7 @@ export function test ()
 
 			it ( "Should release the scene when the viewer is destroyed", async function ()
 			{
-				const viewer = new Viewer ( { canvas: document.createElement ( "canvas" ) } );
+				const viewer = new Viewer ( makeSurfaceInput() );
 				const scene = makeGeometry();
 				viewer.modelScene = scene;
 				const buffer = scene.points!.buffer!;

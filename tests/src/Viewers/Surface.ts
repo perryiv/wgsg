@@ -14,7 +14,7 @@
 
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
-import { needsPage } from "../Helpers/Page";
+import { makeSurfaceInput, needsPage } from "../Helpers/Page";
 import { getNextId } from "../../../lib/src/Tools/Functions";
 import { Surface } from "../../../lib/src/Viewers/Surface";
 
@@ -31,8 +31,6 @@ export function test ()
 	{
 		this.beforeAll ( async function ()
 		{
-			needsPage ( this );
-
 			await Device.init();
 		} );
 
@@ -44,6 +42,8 @@ export function test ()
 
 		it ( "Should be able to make a surface with canvas and device", function ()
 		{
+			needsPage ( this );
+
 			expect ( Device.instance ).to.exist;
 			expect ( Device.instance instanceof Device ).to.be.true;
 
@@ -69,6 +69,8 @@ export function test ()
 
 		it ( "Should be able to make a surface with canvas, device, and context", function ()
 		{
+			needsPage ( this );
+
 			const canvas = document.createElement ( "canvas" );
 			const context = Device.instance.getConfiguredContext ( canvas );
 			const surface = new Surface ( { canvas } );
@@ -87,8 +89,7 @@ export function test ()
 
 		it ( "Should cull by the view frustum unless that's turned off", function ()
 		{
-			const canvas = document.createElement ( "canvas" );
-			const surface = new Surface ( { canvas } );
+			const surface = new Surface ( makeSurfaceInput() );
 			expect ( surface.frustumCulling ).to.be.true;
 			surface.frustumCulling = false;
 			expect ( surface.frustumCulling ).to.be.false;
@@ -101,10 +102,10 @@ export function test ()
 
 			this.beforeEach ( function ()
 			{
-				const canvas = document.createElement ( "canvas" );
-				canvas.width = 8;
-				canvas.height = 8;
-				surface = new Surface ( { canvas } );
+				const input = makeSurfaceInput();
+				input.canvas.width = 8;
+				input.canvas.height = 8;
+				surface = new Surface ( input );
 			} );
 
 			this.afterEach ( function ()
