@@ -22,9 +22,9 @@ import type { IMatrix44, IVector4 } from "../../../../lib/src/Types";
 import {
 	defaultApplyFunction,
 	defaultResetFunction,
-	State,
 	type IStateApplyFunction,
 	type IStateResetFunction,
+	State,
 } from "../../../../lib/src/Scene/State";
 
 

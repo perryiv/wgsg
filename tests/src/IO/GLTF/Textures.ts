@@ -17,7 +17,7 @@ import { expect } from "chai";
 import { GLTF } from "../../../../lib/src/IO/Readers/GLTF";
 import { decodePng, makePng } from "../../Helpers/Png";
 import { drawScene, expectPixel, pixelAt } from "../../Helpers/Squares";
-import { Group, TextureSet, type State } from "../../../../lib/src/Scene";
+import { Group, type State, TextureSet } from "../../../../lib/src/Scene";
 import type { IRawImage, Texture } from "../../../../lib/src/Textures/Texture";
 import { getGeometries, GltfMaker, read } from "./Helpers";
 import {

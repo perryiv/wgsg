@@ -82,7 +82,7 @@ import { decodeImage, getImageBytes, getSamplerSettings, type IImageDecoder } fr
 import { getErrorMessage } from "../../Functions";
 import { getShininess, getSpecular } from "./Specular";
 import { readFloats, readIndices } from "./Accessors";
-import { Texture, type ITextureImage } from "../../../Textures/Texture";
+import { type ITextureImage, Texture } from "../../../Textures/Texture";
 import { DEFAULT_ALPHA_CUTOFF, TRANSPARENT_BIN } from "../../../Tools/Constants";
 import { yieldToEventLoop } from "../../Functions";
 import type { IProgressCallback, IVector4 } from "../../../Types";
@@ -92,23 +92,23 @@ import {
 	Depth,
 	Geometry,
 	Group,
+	type IIndexArray,
 	Indexed,
 	Material,
 	Node as SceneNode,
-	TextureSet,
 	State,
+	TextureSet,
 	Transform,
 	TwoSidedLight,
-	type IIndexArray,
 } from "../../../Scene";
 import {
 	getItem,
-	GLTF_MATERIAL_EXTENSION_PREFIX,
-	GLTF_SUPPORTED_EXTENSIONS,
 	GLTF_LINE_LOOP,
 	GLTF_LINE_STRIP,
 	GLTF_LINES,
+	GLTF_MATERIAL_EXTENSION_PREFIX,
 	GLTF_POINTS,
+	GLTF_SUPPORTED_EXTENSIONS,
 	GLTF_TRIANGLE_FAN,
 	GLTF_TRIANGLE_STRIP,
 	GLTF_TRIANGLES,

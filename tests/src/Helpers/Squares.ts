@@ -15,7 +15,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { expect } from "chai";
-import { getPixel, makeTexture, readPixels, type IPixels } from "./Pixels";
+import { getPixel, type IPixels, makeTexture, readPixels } from "./Pixels";
 import { makeRenderGraphInfo, Root } from "../../../lib/src/Render";
 import type { IRenderGraphInfo, IVector3, IVector4 } from "../../../lib/src/Types";
 import {

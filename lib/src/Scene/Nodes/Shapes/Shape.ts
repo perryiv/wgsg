@@ -14,9 +14,9 @@
 
 import { Box, Sphere } from "../../../Math";
 import {
-	Node,
 	type INodeConstructorInput,
 	type INodeTraverseCallback,
+	Node,
 } from "../Node";
 
 

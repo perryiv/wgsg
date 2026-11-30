@@ -30,12 +30,12 @@ import {
 import {
 	DEVELOPER_BUILD,
 	Device,
-	Trackball,
-	Viewer as InternalViewer,
 	Grid,
+	Viewer as InternalViewer,
 	PLY,
 	PLY_DEFAULT_MAX_VERTICES_PER_GEOMETRY,
 	PLY_MAX_VERTICES_FOR_16_BIT_INDICES,
+	Trackball,
 } from "../../../lib/src";
 
 

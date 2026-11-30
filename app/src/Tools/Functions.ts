@@ -21,6 +21,9 @@ import {
 	Geometry,
 	Group,
 	Indexed,
+	type IVector2,
+	type IVector3,
+	type IVector4,
 	Node,
 	PhongShading,
 	SolidColor,
@@ -28,9 +31,6 @@ import {
 	SphereNode,
 	Transform,
 	TwoSidedLight,
-	type IVector2,
-	type IVector3,
-	type IVector4,
 } from "../../../lib/src";
 
 

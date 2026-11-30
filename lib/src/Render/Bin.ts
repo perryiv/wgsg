@@ -28,7 +28,7 @@ import { Pipeline } from "./Pipeline";
 import { ProjMatrixGroup } from "./ProjMatrixGroup";
 import { StateGroup } from "./StateGroup";
 import type { IBinSort, Shape, State } from "../Scene";
-import { makePipelineKey, type IGeometryPipelineOptions, type IPipelineOptions } from "../Shaders";
+import { type IGeometryPipelineOptions, type IPipelineOptions, makePipelineKey } from "../Shaders";
 import { IRenderGraphInfo } from "../Types";
 
 

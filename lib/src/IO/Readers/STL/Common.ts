@@ -19,10 +19,10 @@ import { Reader as BaseClass } from "../../Reader";
 import { vec4 } from "gl-matrix";
 import type { IVector4 } from "../../../Types";
 import {
+	Arrays,
 	ColorAttribute as Color,
 	Geometry,
 	Group,
-	Arrays,
 	Node as SceneNode,
 	TwoSidedLight,
 } from "../../../Scene";

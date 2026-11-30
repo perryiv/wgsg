@@ -27,7 +27,7 @@
 import { Array1 } from "../Arrays";
 import { MAX_16_BIT_INDEX, shrinkIndices } from "../Algorithms/Indices";
 import { Visitor as BaseClass } from "./Visitor";
-import { Indexed, type IIndexArray } from "../Scene/Primitives/Indexed";
+import { type IIndexArray, Indexed } from "../Scene/Primitives/Indexed";
 import type { Geometry, Node } from "../Scene";
 
 

@@ -34,10 +34,10 @@ import {
 	cull,
 	drawScene,
 	expectPixel,
+	type IShaderClass,
 	makeColorState,
 	makeSquare,
 	pixelAt,
-	type IShaderClass,
 } from "../Helpers/Squares";
 import { toPixel } from "../Helpers/Pixels";
 

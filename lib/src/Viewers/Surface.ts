@@ -31,9 +31,9 @@ import {
 import { Color } from "../Math/Color";
 import { IDENTITY_MATRIX } from "../Math/Constants";
 import {
+	type IStateApplyInput,
 	Node,
 	State,
-	type IStateApplyInput,
 } from "../Scene";
 import {
 	Cull as CullVisitor,
@@ -41,12 +41,12 @@ import {
 	Update as UpdateVisitor,
 } from "../Visitors";
 import type {
-	ISize,
-	IViewport,
 	IMatrix44,
 	IRenderGraphInfo,
+	ISize,
 	IVector3,
-	IVector4
+	IVector4,
+	IViewport
 } from "../Types";
 
 

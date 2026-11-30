@@ -13,7 +13,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { getZeroTexCoordsBuffer } from "../Textures/Defaults";
-import { ObjectMatrices, ShaderBase, type IVertexArrayName } from "../Shaders";
+import { type IVertexArrayName, ObjectMatrices, ShaderBase } from "../Shaders";
 import { vec4 } from "gl-matrix";
 import { Visitor as BaseClass } from "./Visitor";
 import type { IRenderGraphInfo, IVector4 } from "../Types";
@@ -27,11 +27,11 @@ import { Color } from "../Math/Color";
 import {
 	Arrays,
 	Geometry,
-	Indexed,
-	Shape,
 	type IIndexArray,
-	State,
+	Indexed,
 	type IStateApplyInput,
+	Shape,
+	State,
 } from "../Scene";
 import {
 	Bin,

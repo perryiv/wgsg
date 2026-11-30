@@ -21,6 +21,7 @@ import {
 } from "../Projections";
 import {
 	clampNumber,
+	type ILineSphereIntersection,
 	intersectLinePlane,
 	intersectLineSphere,
 	isFiniteNumber,
@@ -28,7 +29,6 @@ import {
 	normalizeVec3,
 	Plane,
 	Sphere,
-	type ILineSphereIntersection,
 } from "../Math";
 import { DEG_TO_RAD, IDENTITY_MATRIX } from "../Math/Constants";
 import {

@@ -36,12 +36,12 @@ import {
 	Device,
 	getNextId,
 	getReader,
-	Node as SceneNode,
-	TwoSidedLight,
+	Viewer as InternalViewer,
 	Reader,
+	Node as SceneNode,
 	showTriangleEdges,
 	throttle,
-	Viewer as InternalViewer,
+	TwoSidedLight,
 } from "../../../lib/src";
 
 
@@ -640,7 +640,7 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 		// Get the viewer or make it if we have to.
 		getOrCreateViewer().requestRender();
 	},
-	[ id, getOrCreateViewer ] );
+	[ getOrCreateViewer, id ] );
 
 	//
 	// Called when the component mounts and unmounts.

@@ -17,7 +17,7 @@ import { expect } from "chai";
 import { FlatShading } from "../../../lib/src/Shaders/FlatShading";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
 import { FlatEdges } from "../../../lib/src/Shaders/FlatEdges";
-import { getPixel, makeTexture, readPixels, toPixel, type IPixels } from "../Helpers/Pixels";
+import { getPixel, type IPixels, makeTexture, readPixels, toPixel } from "../Helpers/Pixels";
 import { loseDevice } from "../Helpers/DeviceLoss";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
 import { makeRenderGraphInfo, Root } from "../../../lib/src/Render";
@@ -30,11 +30,11 @@ import {
 	Depth,
 	Geometry,
 	Group,
+	type IBinSort,
 	Indexed,
 	State,
 	Transform,
 	TwoSidedLight,
-	type IBinSort,
 } from "../../../lib/src/Scene";
 import {
 	Cull as CullVisitor,

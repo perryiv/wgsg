@@ -18,10 +18,10 @@ import {
 	useCallback,
 } from "react";
 import {
-	Button as RegularButton,
 	Checkbox,
 	FormControlLabel,
 	Radio as RadioButton,
+	Button as RegularButton,
 	useTheme,
 } from "@mui/material";
 
