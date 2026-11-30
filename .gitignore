@@ -24,3 +24,6 @@ dist-ssr
 notes.md
 yarn.lock
 scratch
+
+# The Dawn tests bundle, made by tests/dawn/build.mjs.
+tests/dawn/bundle.mjs

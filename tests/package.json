@@ -11,6 +11,7 @@
     "dev": "vite",
     "lint": "eslint --ext .ts ./src",
     "test": "mocha ./src/main.ts",
+    "test-dawn": "node dawn/build.mjs && VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json mocha --timeout 60000 dawn/bundle.mjs",
     "watch": "npm run watch-lint",
     "watch-lint": "chokidar \"src/**/*.ts\" --initial --silent --command \"npm run clear && npm run compile && npm run lint && echo watching ...\"",
     "watch-test": "chokidar \"src/**/*.ts\" --initial --silent --command \"npm run test && echo watching ...\""
@@ -28,12 +29,14 @@
     "@webgpu/types": "^0.1.60",
     "chai": "^4.2.0",
     "chokidar-cli": "^3.0.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.23.0",
     "globals": "^16.0.0",
     "mocha": "^11.1.0",
     "tsx": "^4.22.3",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.29.0",
-    "vite": "^6.2.5"
+    "vite": "^6.2.5",
+    "webgpu": "^0.6.2"
   }
 }

@@ -15,6 +15,7 @@
 import { Device } from "../../../lib/src/Tools/Device";
 import { getPixel, makeTexture, readPixels } from "../Helpers/Pixels";
 import { expect } from "chai";
+import { needsPage } from "../Helpers/Page";
 import { IDENTITY_MATRIX } from "../../../lib/src/Math/Constants";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
 import {
@@ -174,6 +175,7 @@ export function test ()
 
 		it ( "Can draw the scene", function ()
 		{
+			needsPage ( this );
 			expect ( Device.instance instanceof Device ).to.be.true;
 
 			const canvas = document.createElement ( "canvas" );

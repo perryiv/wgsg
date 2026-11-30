@@ -1,0 +1,19 @@
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Copyright (c) 2026, Perry L Miller IV
+//	All rights reserved.
+//	MIT License: https://opensource.org/licenses/mit-license.html
+//
+///////////////////////////////////////////////////////////////////////////////
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Make Dawn (the npm "webgpu" package) the WebGPU that the library sees, as
+//	the browser's would be. This has to run before the library is loaded.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+import { create, globals } from "webgpu";
+
+Object.assign ( globalThis, globals );
+Object.defineProperty ( globalThis.navigator, "gpu", { value: create ( [ "backend=vulkan" ] ) } );

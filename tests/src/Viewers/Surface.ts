@@ -14,6 +14,7 @@
 
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
+import { needsPage } from "../Helpers/Page";
 import { getNextId } from "../../../lib/src/Tools/Functions";
 import { Surface } from "../../../lib/src/Viewers/Surface";
 
@@ -30,6 +31,8 @@ export function test ()
 	{
 		this.beforeAll ( async function ()
 		{
+			needsPage ( this );
+
 			await Device.init();
 		} );
 
