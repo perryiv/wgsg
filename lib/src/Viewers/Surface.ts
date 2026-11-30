@@ -56,9 +56,47 @@ import type {
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * What a surface uses of its canvas. An HTML canvas has all of it. Without
+ * a texture to draw into, it also has to give a WebGPU context, which an HTML
+ * canvas does.
+ */
+export interface ISurfaceCanvas extends EventTarget
+{
+	width: number;
+	height: number;
+	toBlob: HTMLCanvasElement["toBlob"];
+}
+
+/**
+ * What a surface uses to watch its canvas's size. It's given the canvas to
+ * watch. The target is unknown here so that the browser's ResizeObserver,
+ * which takes an element, fits.
+ */
+export interface ISurfaceResizeObserver
+{
+	observe ( target: unknown ) : void;
+	disconnect () : void;
+}
+export type ISurfaceResizeObserverConstructor = new ( callback: ResizeObserverCallback ) => ISurfaceResizeObserver;
+
+/**
+ * The input for making a surface. Only the canvas is needed. The others are
+ * optional, and when they're not given, or null, the surface draws into the
+ * canvas and watches its size with the browser's ResizeObserver.
+ * @property {ISurfaceCanvas} canvas - The canvas, usually an HTML canvas.
+ * @property {GPUTexture | null} [texture] - A texture to draw into, instead
+ * of the canvas. It needs RENDER_ATTACHMENT usage and the preferred format,
+ * like the draw visitor's. It belongs to the device it was made with, so a
+ * new device after one is lost can't draw into it.
+ * @property {ISurfaceResizeObserverConstructor | null} [resizeObserver] -
+ * The class that watches the canvas's size, instead of ResizeObserver.
+ */
 export interface ISurfaceConstructor
 {
-	canvas: HTMLCanvasElement;
+	canvas: ( ISurfaceCanvas | HTMLCanvasElement );
+	texture?: ( GPUTexture | null );
+	resizeObserver?: ( ISurfaceResizeObserverConstructor | null );
 }
 
 export interface ITimeoutHandles
@@ -100,9 +138,10 @@ interface IMeasurementInProgress
 
 export class Surface extends BaseClass
 {
-	#canvas: ( HTMLCanvasElement | null ) = null;
+	#canvas: ( ISurfaceCanvas | null ) = null;
+	#texture: ( GPUTexture | null ) = null;
 	#context: ( GPUCanvasContext | null ) = null;
-	#observer: ( ResizeObserver | null ) = null;
+	#observer: ( ISurfaceResizeObserver | null ) = null;
 	#viewport: IViewport = { x: 0, y: 0, width: 0, height: 0 };
 	#scene: ( Node | null ) = null;
 	#projection: ( Projection | null ) = new Perspective();
@@ -130,7 +169,7 @@ export class Surface extends BaseClass
 	 * @class
 	 * @param {ISurfaceConstructor} input - The constructor input object.
 	 */
-	constructor ( { canvas } : ISurfaceConstructor )
+	constructor ( { canvas, texture, resizeObserver } : ISurfaceConstructor )
 	{
 		// Call this first.
 		super();
@@ -159,11 +198,13 @@ export class Surface extends BaseClass
 
 		// Observe changes to the canvas size.
 		// https://webgpufundamentals.org/webgpu/lessons/webgpu-fundamentals.html#a-resizing
-		const observer = new ResizeObserver ( this.resizeHandler.bind ( this ) );
+		const Observer: ISurfaceResizeObserverConstructor = ( resizeObserver ?? ResizeObserver );
+		const observer = new Observer ( this.resizeHandler.bind ( this ) );
 		observer.observe ( canvas );
 
 		// Set our members.
 		this.#canvas = canvas;
+		this.#texture = ( texture ?? null );
 		this.#observer = observer;
 		this.#viewport = { x: 0, y: 0, width, height };
 		this.#defaultState = state;
@@ -208,6 +249,7 @@ export class Surface extends BaseClass
 
 		// Help the garbage collection by seting these to initial or null values.
 		this.#canvas = null;
+		this.#texture = null;
 		this.#context = null;
 		this.#observer = null;
 		this.#viewport = { x: 0, y: 0, width: 0, height: 0 };
@@ -242,17 +284,33 @@ export class Surface extends BaseClass
 			throw new Error ( "There is no new device" );
 		}
 
-		// Get the context from the canvas using the new device.
-		const context = Device.instance.getConfiguredContext ( this.canvas );
-
-		// This should be valid when we get to here.
-		if ( !context )
+		// Draw into the texture, if we were given one.
+		const texture = this.#texture;
+		let context: ( GPUCanvasContext | null ) = null;
+		let draw: DrawVisitor;
+		if ( texture )
 		{
-			throw new Error ( "Failed to get rendering context for canvas when constructing a surface" );
+			draw = new DrawVisitor ( { texture } );
 		}
+		else
+		{
+			// Get the context from the canvas using the new device.
+			const canvas = this.canvas;
+			if ( !( "getContext" in canvas ) )
+			{
+				throw new Error ( "A surface's canvas needs a WebGPU context, or the surface needs a texture to draw into" );
+			}
+			context = Device.instance.getConfiguredContext ( canvas as HTMLCanvasElement );
 
-		// Make the draw visitor.
-		const draw = new DrawVisitor ( { context } );
+			// This should be valid when we get to here.
+			if ( !context )
+			{
+				throw new Error ( "Failed to get rendering context for canvas when constructing a surface" );
+			}
+
+			// Make the draw visitor.
+			draw = new DrawVisitor ( { context } );
+		}
 		draw.renderGraphInfo = this.renderGraphInfo;
 
 		// Shortcut.
@@ -647,9 +705,9 @@ export class Surface extends BaseClass
 
 	/**
 	 * Get the canvas.
-	 * @returns {HTMLCanvasElement} The HTML canvas element.
+	 * @returns {ISurfaceCanvas} The canvas, usually an HTML canvas.
 	 */
-	public get canvas () : HTMLCanvasElement
+	public get canvas () : ISurfaceCanvas
 	{
 		// Get a shortcut to the canvas.
 		const canvas = this.#canvas;
@@ -665,7 +723,8 @@ export class Surface extends BaseClass
 	}
 
 	/**
-	 * Get the rendering context.
+	 * Get the rendering context. There is none when the surface draws into a
+	 * texture.
 	 * @returns {GPUCanvasContext} The rendering context.
 	 */
 	public get context() : GPUCanvasContext

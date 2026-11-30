@@ -14,7 +14,7 @@
 
 import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
-import { needsPage } from "../Helpers/Page";
+import { makeSurfaceInput, needsPage } from "../Helpers/Page";
 import { getNextId } from "../../../lib/src/Tools/Functions";
 import { mat4 } from "gl-matrix";
 import { Perspective } from "../../../lib/src/Projections/Perspective";
@@ -38,8 +38,6 @@ export function test ()
 	{
 		this.beforeAll ( async function ()
 		{
-			needsPage ( this );
-
 			await Device.init();
 		} );
 
@@ -51,6 +49,8 @@ export function test ()
 
 		it ( "Should be able to make a viewer with canvas and device", function ()
 		{
+			needsPage ( this );
+
 			expect ( Device.instance ).to.exist;
 			expect ( Device.instance instanceof Device ).to.be.true;
 
@@ -76,6 +76,8 @@ export function test ()
 
 		it ( "Should be able to make a viewer with a canvas, device, name, and context", function ()
 		{
+			needsPage ( this );
+
 			const canvas = document.createElement ( "canvas" );
 			const context = Device.instance.getConfiguredContext ( canvas );
 			const viewer = new Viewer ( { canvas } );
@@ -94,8 +96,7 @@ export function test ()
 
 		it ( "Should have correct default projection", function ()
 		{
-			const canvas = document.createElement ( "canvas" );
-			const viewer = new Viewer ( { canvas } );
+			const viewer = new Viewer ( makeSurfaceInput() );
 			viewer.resize ( 100, 100 );
 
 			const proj = viewer.projection;
@@ -111,8 +112,7 @@ export function test ()
 
 		it ( "Should have correct default matrices", function ()
 		{
-			const canvas = document.createElement ( "canvas" );
-			const viewer = new Viewer ( { canvas } );
+			const viewer = new Viewer ( makeSurfaceInput() );
 			viewer.resize ( 100, 100 );
 
 			expect ( viewer.projMatrix ).to.deep.equal ( mat4.perspectiveZO (
@@ -124,8 +124,7 @@ export function test ()
 
 		it ( "Should be able to view the bounds", function ()
 		{
-			const canvas = document.createElement ( "canvas" );
-			const viewer = new Viewer ( { canvas } );
+			const viewer = new Viewer ( makeSurfaceInput() );
 			viewer.resize ( 100, 100 );
 
 			const sphere = new Sphere ( [ 0, 0, 0 ], 1 );
@@ -141,8 +140,7 @@ export function test ()
 
 		it ( "Should be able to find ideal near and far clipping planes", function ()
 		{
-			const canvas = document.createElement ( "canvas" );
-			const viewer = new Viewer ( { canvas } );
+			const viewer = new Viewer ( makeSurfaceInput() );
 			viewer.resize ( 1000, 1000 );
 
 			// The view matrix should still be identity.
@@ -206,8 +204,7 @@ export function test ()
 
 		it ( "Should fit the near and far distances to the grid in the frame it changes size", function ()
 		{
-			const canvas = document.createElement ( "canvas" );
-			const viewer = new Viewer ( { canvas } );
+			const viewer = new Viewer ( makeSurfaceInput() );
 			viewer.resize ( 1000, 1000 );
 
 			// A small model first, so the grid is small.
