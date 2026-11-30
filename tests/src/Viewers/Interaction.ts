@@ -1,0 +1,648 @@
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Copyright (c) 2026, Perry L Miller IV
+//	All rights reserved.
+//	MIT License: https://opensource.org/licenses/mit-license.html
+//
+///////////////////////////////////////////////////////////////////////////////
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Test how the viewer handles the mouse and the keyboard: which events it
+//	sends, to whom, in what order, with what input state, and what the
+//	navigator does with them.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+import { BaseHandler } from "../../../lib/src/Events/Handlers/BaseHandler";
+import { Device } from "../../../lib/src/Tools/Device";
+import { expect } from "chai";
+import { Grid } from "../../../lib/src/Decorators";
+import { SphereNode } from "../../../lib/src/Scene/Nodes";
+import { Viewer } from "../../../lib/src/Viewers/Viewer";
+import type { IEvent, IEventType, IMatrix44, IMouseDistanceEvent } from "../../../lib/src/Types";
+
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Helpers.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+const SIZE = 200;
+
+const ALL_TYPES: IEventType[] = [
+	"mouse_down", "mouse_up", "mouse_move", "mouse_drag", "mouse_distance",
+	"mouse_wheel", "mouse_in", "mouse_out", "key_down", "key_up",
+	"pre_render", "post_render",
+];
+
+/**
+ * What a listener or handler was given: the event, and its type when it was
+ * given, because an event object can change after that.
+ */
+interface IReceived
+{
+	type: IEventType;
+	event: IEvent;
+}
+
+/**
+ * An event handler that remembers the events, and says it handled them or
+ * not, as it's told.
+ */
+class RecordingHandler extends BaseHandler
+{
+	public received: IReceived[] = [];
+	public handled = false;
+
+	constructor()
+	{
+		super();
+	}
+
+	public override getClassName() : string
+	{
+		return "Tests.RecordingHandler";
+	}
+
+	public override handleEvent ( event: IEvent ) : boolean
+	{
+		this.received.push ( { type: event.type, event } );
+		return this.handled;
+	}
+}
+
+/**
+ * Make a viewer with a model, viewed from the front.
+ * @param {object} [input] - Which listeners not to add to the page.
+ * @param {boolean} [input.noMouseEvents] - True for no mouse listeners.
+ * @param {boolean} [input.noKeyboardEvents] - True for no keyboard listeners.
+ * @returns {Viewer} The viewer.
+ */
+const makeViewer = ( input?: { noMouseEvents?: boolean, noKeyboardEvents?: boolean } ) : Viewer =>
+{
+	const canvas = document.createElement ( "canvas" );
+	const viewer = new Viewer ( { canvas, ...input } );
+	viewer.resize ( SIZE, SIZE );
+	viewer.modelScene = new SphereNode ( { center: [ 0, 0, 0 ], radius: 1 } );
+	viewer.viewAll ( { animate: false } );
+	return viewer;
+};
+
+/**
+ * Listen for every type of event, and remember them in order.
+ * @param {Viewer} viewer - The viewer.
+ * @returns {IReceived[]} The events, as they arrive.
+ */
+const listenToAll = ( viewer: Viewer ) : IReceived[] =>
+{
+	const received: IReceived[] = [];
+	for ( const type of ALL_TYPES )
+	{
+		viewer.clientListeners.add ( type, ( event: IEvent ) =>
+		{
+			received.push ( { type: event.type, event } );
+		} );
+	}
+	return received;
+};
+
+/**
+ * Make a mouse event at a point in the canvas. Events made in code have no
+ * real offset, so it's given here.
+ * @param {string} type - The DOM event type.
+ * @param {object} input - The input.
+ * @param {number} input.x - The offset from the canvas's left edge.
+ * @param {number} input.y - The offset from the canvas's top edge.
+ * @param {number} [input.button] - The button that changed, for down and up.
+ * @param {number} [input.buttons] - The buttons that are down, as bits.
+ * @returns {MouseEvent} The event.
+ */
+const mouse = ( type: string, input: { x: number, y: number, button?: number, buttons?: number } ) : MouseEvent =>
+{
+	const { x, y, button = 0, buttons = 0 } = input;
+	const event = new MouseEvent ( type, { button, buttons, clientX: x, clientY: y, cancelable: true } );
+	Object.defineProperty ( event, "offsetX", { value: x } );
+	Object.defineProperty ( event, "offsetY", { value: y } );
+	return event;
+};
+
+/**
+ * Make a key event.
+ * @param {string} type - The DOM event type.
+ * @param {string} code - The key's code, like "KeyA".
+ * @param {boolean} [repeat] - True if the key is being held down.
+ * @returns {KeyboardEvent} The event.
+ */
+const key = ( type: string, code: string, repeat = false ) : KeyboardEvent =>
+{
+	return new KeyboardEvent ( type, { code, repeat, cancelable: true } );
+};
+
+/**
+ * Press the left button, drag it right, and let it go.
+ * @param {Viewer} viewer - The viewer.
+ * @param {number} [button] - The button.
+ */
+const drag = ( viewer: Viewer, button = 0 ) : void =>
+{
+	const buttons = ( 1 << ( ( 2 === button ) ? 1 : button ) );
+	viewer.mouseDown ( mouse ( "mousedown", { x: 100, y: 100, button, buttons } ) );
+	viewer.mouseMove ( mouse ( "mousemove", { x: 110, y: 100, buttons } ) );
+	viewer.mouseUp ( mouse ( "mouseup", { x: 110, y: 100, button } ) );
+};
+
+/**
+ * Get the types.
+ * @param {IReceived[]} received - What was received.
+ * @returns {IEventType[]} The type of each, when it was received.
+ */
+const typesOf = ( received: IReceived[] ) : IEventType[] =>
+{
+	return received.map ( ( item ) => item.type );
+};
+
+/**
+ * Copy the view matrix.
+ * @param {Viewer} viewer - The viewer.
+ * @returns {IMatrix44} The copy.
+ */
+const viewMatrixOf = ( viewer: Viewer ) : IMatrix44 =>
+{
+	return [ ...viewer.viewMatrix ] as IMatrix44;
+};
+
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//	Test the code.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+export function test ()
+{
+	describe ( "Viewer interaction", function ()
+	{
+		this.beforeAll ( async function ()
+		{
+			if ( !Device.valid )
+			{
+				await Device.init();
+			}
+		} );
+
+		let viewer: ( Viewer | null ) = null;
+		this.afterEach ( function ()
+		{
+			viewer?.destroy();
+			viewer = null;
+		} );
+
+		describe ( "Events", function ()
+		{
+			it ( "Should tell the listeners about each mouse and key event, in order", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() ); // So nothing navigates.
+				const received = listenToAll ( v );
+
+				drag ( v );
+				v.mouseWheel ( new WheelEvent ( "wheel", { deltaY: 100 } ) );
+				v.mouseOut ( mouse ( "mouseleave", { x: 110, y: 100 } ) );
+				v.mouseIn ( mouse ( "mouseenter", { x: 50, y: 60 } ) );
+				v.keyDown ( key ( "keydown", "KeyQ" ) );
+				v.keyUp ( key ( "keyup", "KeyQ" ) );
+
+				expect ( typesOf ( received ) ).to.deep.equal ( [
+					"mouse_down", "mouse_move", "mouse_drag", "mouse_up", "mouse_distance",
+					"mouse_wheel", "mouse_out", "mouse_in", "key_down", "key_up",
+				] );
+			} );
+
+			it ( "Should give the event handler every event except mouse_distance", function ()
+			{
+				const v = viewer = makeViewer();
+				const handler = new RecordingHandler();
+				v.pushEventHandler ( handler );
+
+				drag ( v );
+				v.mouseWheel ( new WheelEvent ( "wheel", { deltaY: 100 } ) );
+				v.mouseOut ( mouse ( "mouseleave", { x: 110, y: 100 } ) );
+				v.mouseIn ( mouse ( "mouseenter", { x: 50, y: 60 } ) );
+				v.keyDown ( key ( "keydown", "KeyQ" ) );
+				v.keyUp ( key ( "keyup", "KeyQ" ) );
+
+				expect ( typesOf ( handler.received ) ).to.deep.equal ( [
+					"mouse_down", "mouse_move", "mouse_drag", "mouse_up",
+					"mouse_wheel", "mouse_out", "mouse_in", "key_down", "key_up",
+				] );
+			} );
+
+			it ( "Should give the handler each event before the listeners", function ()
+			{
+				const v = viewer = makeViewer();
+				const order: string[] = [];
+				class Handler extends RecordingHandler
+				{
+					public override handleEvent ( event: IEvent ) : boolean
+					{
+						order.push ( `handler ${event.type}` );
+						return false;
+					}
+				}
+				v.pushEventHandler ( new Handler() );
+				v.clientListeners.add ( "mouse_down", ( event: IEvent ) => { order.push ( `listener ${event.type}` ); } );
+				v.clientListeners.add ( "mouse_move", ( event: IEvent ) => { order.push ( `listener ${event.type}` ); } );
+				v.clientListeners.add ( "mouse_drag", ( event: IEvent ) => { order.push ( `listener ${event.type}` ); } );
+
+				v.mouseDown ( mouse ( "mousedown", { x: 100, y: 100, buttons: 1 } ) );
+				v.mouseMove ( mouse ( "mousemove", { x: 101, y: 100, buttons: 1 } ) );
+
+				expect ( order ).to.deep.equal ( [
+					"handler mouse_down", "listener mouse_down",
+					"handler mouse_move", "listener mouse_move",
+					"handler mouse_drag", "listener mouse_drag",
+				] );
+			} );
+
+			it ( "Should send mouse_move without mouse_drag when no button is down", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+
+				v.mouseMove ( mouse ( "mousemove", { x: 100, y: 100 } ) );
+				v.mouseMove ( mouse ( "mousemove", { x: 101, y: 100 } ) );
+
+				expect ( typesOf ( received ) ).to.deep.equal ( [ "mouse_move", "mouse_move" ] );
+			} );
+
+			it ( "Should send no mouse_distance when there was no earlier mouse point", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+
+				v.mouseUp ( mouse ( "mouseup", { x: 100, y: 100 } ) );
+
+				expect ( typesOf ( received ) ).to.deep.equal ( [ "mouse_up" ] );
+			} );
+
+			it ( "Should ignore a mouse move that jumps too far, but remember where it went", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+				const max = v.options.distance.mouse_move_max;
+
+				const warnings: string[] = [];
+				const original = console.warn;
+				console.warn = ( ...args: unknown[] ) => { warnings.push ( args.join ( " " ) ); };
+				try
+				{
+					v.mouseMove ( mouse ( "mousemove", { x: 10, y: 10 } ) );
+					v.mouseMove ( mouse ( "mousemove", { x: ( 10 + max + 1 ), y: 10, buttons: 1 } ) );
+				}
+				finally
+				{
+					console.warn = original;
+				}
+
+				expect ( typesOf ( received ) ).to.deep.equal ( [ "mouse_move" ] );
+				expect ( warnings.length ).to.equal ( 1 );
+				expect ( v.mouseCurrent ).to.deep.equal ( [ ( 10 + max + 1 ), 10 ] );
+				expect ( v.mousePrevious ).to.deep.equal ( [ 10, 10 ] );
+
+				// A move just as far is not too far.
+				v.mouseMove ( mouse ( "mousemove", { x: ( 10 + max + 1 + max ), y: 10 } ) );
+				expect ( typesOf ( received ) ).to.deep.equal ( [ "mouse_move", "mouse_move" ] );
+			} );
+
+			it ( "Should send pre_render and post_render around each frame", function ()
+			{
+				const v = viewer = makeViewer();
+				const received = listenToAll ( v );
+
+				v.render();
+				v.render();
+
+				expect ( typesOf ( received ) ).to.deep.equal ( [ "pre_render", "post_render", "pre_render", "post_render" ] );
+				expect ( received[0].event.event ).to.be.undefined;
+			} );
+
+			it ( "Should give each event the viewer and the original DOM event", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+
+				const down = mouse ( "mousedown", { x: 100, y: 100 } );
+				const keyDown = key ( "keydown", "KeyQ" );
+				v.mouseDown ( down );
+				v.keyDown ( keyDown );
+
+				expect ( received[0].event.viewer ).to.equal ( v );
+				expect ( received[0].event.event ).to.equal ( down );
+				expect ( received[1].event.event ).to.equal ( keyDown );
+			} );
+		} );
+
+		describe ( "Input state", function ()
+		{
+			it ( "Should keep the mouse points and buttons through a press, drag, and release", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+
+				v.mouseDown ( mouse ( "mousedown", { x: 10, y: 20, button: 0, buttons: 1 } ) );
+				v.mouseMove ( mouse ( "mousemove", { x: 13, y: 24, buttons: 1 } ) );
+				v.mouseUp ( mouse ( "mouseup", { x: 13, y: 24, button: 0 } ) );
+
+				const [ down, move, , up, distance ] = received.map ( ( item ) => item.event );
+
+				expect ( down.current ).to.deep.equal ( [ 10, 20 ] );
+				expect ( down.pressed ).to.deep.equal ( [ 10, 20 ] );
+				expect ( down.released ).to.be.null;
+				expect ( Array.from ( down.buttonsDown ) ).to.deep.equal ( [ 0 ] );
+
+				expect ( move.previous ).to.deep.equal ( [ 10, 20 ] );
+				expect ( move.current ).to.deep.equal ( [ 13, 24 ] );
+				expect ( move.pressed ).to.deep.equal ( [ 10, 20 ] );
+				expect ( Array.from ( move.buttonsDown ) ).to.deep.equal ( [ 0 ] );
+
+				expect ( up.current ).to.deep.equal ( [ 13, 24 ] );
+				expect ( up.previous ).to.deep.equal ( [ 10, 20 ] );
+				expect ( up.pressed ).to.deep.equal ( [ 10, 20 ] );
+				expect ( up.released ).to.deep.equal ( [ 13, 24 ] );
+				expect ( up.buttonsDown.size ).to.equal ( 0 );
+
+				// The distance is from the point before the last one.
+				const d = ( distance as IMouseDistanceEvent );
+				expect ( d.distance ).to.equal ( 5 );
+				expect ( d.button ).to.equal ( 0 );
+				expect ( d.released ).to.deep.equal ( [ 13, 24 ] );
+
+				// Pressed and released are forgotten after the release.
+				expect ( v.mousePressed ).to.be.null;
+				expect ( v.mouseReleased ).to.be.null;
+				expect ( v.mouseCurrent ).to.deep.equal ( [ 13, 24 ] );
+			} );
+
+			it ( "Should keep the keys that are down", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+
+				v.keyDown ( key ( "keydown", "ShiftLeft" ) );
+				v.keyDown ( key ( "keydown", "KeyA" ) );
+				v.keyUp ( key ( "keyup", "ShiftLeft" ) );
+
+				const sets = received.map ( ( item ) => Array.from ( item.event.keysDown ).sort() );
+				expect ( sets ).to.deep.equal ( [ [ "ShiftLeft" ], [ "KeyA", "ShiftLeft" ], [ "KeyA" ] ] );
+				expect ( Array.from ( v.keysDown ) ).to.deep.equal ( [ "KeyA" ] );
+			} );
+
+			it ( "Should give each event its own copy of the keys and buttons", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+
+				v.keyDown ( key ( "keydown", "KeyA" ) );
+				v.mouseDown ( mouse ( "mousedown", { x: 1, y: 1, button: 0, buttons: 1 } ) );
+				v.keyUp ( key ( "keyup", "KeyA" ) );
+				v.mouseUp ( mouse ( "mouseup", { x: 1, y: 1, button: 0 } ) );
+
+				expect ( Array.from ( received[0].event.keysDown ) ).to.deep.equal ( [ "KeyA" ] );
+				expect ( Array.from ( received[1].event.buttonsDown ) ).to.deep.equal ( [ 0 ] );
+				expect ( received[0].event.keysDown ).to.not.equal ( v.keysDown );
+				expect ( received[1].event.buttonsDown ).to.not.equal ( v.mouseButtonsDown );
+			} );
+
+			it ( "Should forget the buttons, keys, and points when the mouse leaves", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+
+				v.keyDown ( key ( "keydown", "KeyA" ) );
+				v.mouseDown ( mouse ( "mousedown", { x: 10, y: 10, button: 0, buttons: 1 } ) );
+				v.mouseMove ( mouse ( "mousemove", { x: 11, y: 10, buttons: 1 } ) );
+				v.mouseOut ( mouse ( "mouseleave", { x: 11, y: 10 } ) );
+
+				expect ( v.mouseButtonsDown.size ).to.equal ( 0 );
+				expect ( v.keysDown.size ).to.equal ( 0 );
+				expect ( v.mouseCurrent ).to.be.null;
+				expect ( v.mousePrevious ).to.be.null;
+			} );
+
+			it ( "Should start over when the mouse comes back, at the event's client point", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+
+				v.keyDown ( key ( "keydown", "KeyA" ) );
+				v.mouseIn ( mouse ( "mouseenter", { x: 30, y: 40 } ) );
+
+				expect ( v.mouseButtonsDown.size ).to.equal ( 0 );
+				expect ( v.keysDown.size ).to.equal ( 0 );
+				expect ( v.mouseCurrent ).to.deep.equal ( [ 30, 40 ] );
+				expect ( v.mousePrevious ).to.be.null;
+			} );
+		} );
+
+		describe ( "Navigation", function ()
+		{
+			it ( "Should rotate when dragging with the left button", function ()
+			{
+				const v = viewer = makeViewer();
+				const before = viewMatrixOf ( v );
+				drag ( v, 0 );
+				expect ( viewMatrixOf ( v ) ).to.not.deep.equal ( before );
+			} );
+
+			it ( "Should move when dragging with the right button", function ()
+			{
+				const v = viewer = makeViewer();
+				const before = viewMatrixOf ( v );
+				drag ( v, 2 );
+				const after = viewMatrixOf ( v );
+				expect ( after ).to.not.deep.equal ( before );
+
+				// Moving doesn't rotate.
+				expect ( after.slice ( 0, 12 ) ).to.deep.equal ( before.slice ( 0, 12 ) );
+			} );
+
+			it ( "Should zoom in and out with the wheel", function ()
+			{
+				const v = viewer = makeViewer();
+				const distance = () => Math.abs ( v.viewMatrix[14] );
+				const start = distance();
+
+				v.mouseWheel ( new WheelEvent ( "wheel", { deltaY: 100 } ) );
+				const out = distance();
+				v.mouseWheel ( new WheelEvent ( "wheel", { deltaY: -100 } ) );
+				v.mouseWheel ( new WheelEvent ( "wheel", { deltaY: -100 } ) );
+				const back = distance();
+
+				expect ( out ).to.be.greaterThan ( start );
+				expect ( back ).to.be.lessThan ( out );
+			} );
+
+			it ( "Should not navigate when another event handler is on top", function ()
+			{
+				const v = viewer = makeViewer();
+				const handler = new RecordingHandler();
+				v.pushEventHandler ( handler );
+				const before = viewMatrixOf ( v );
+
+				drag ( v, 0 );
+				v.mouseWheel ( new WheelEvent ( "wheel", { deltaY: 100 } ) );
+				expect ( viewMatrixOf ( v ) ).to.deep.equal ( before );
+
+				// The navigator gets the events again once it's popped.
+				expect ( v.popEventHandler() ).to.equal ( handler );
+				drag ( v, 0 );
+				expect ( viewMatrixOf ( v ) ).to.not.deep.equal ( before );
+			} );
+
+			it ( "Should run a key's command, and stop the browser's own action for it", function ()
+			{
+				const v = viewer = makeViewer();
+				const grid = v.getDecorator ( Grid.getClassName() );
+				expect ( grid ).to.exist;
+				const visible = grid?.visible;
+
+				const down = key ( "keydown", "KeyG" );
+				v.keyDown ( down );
+				expect ( grid?.visible ).to.equal ( !visible );
+				expect ( down.defaultPrevented ).to.be.true;
+
+				// A key without a command is left to the browser.
+				const other = key ( "keydown", "F5" );
+				v.keyUp ( key ( "keyup", "KeyG" ) );
+				v.keyDown ( other );
+				expect ( other.defaultPrevented ).to.be.false;
+			} );
+
+			it ( "Should let the event handler decide whether the browser's action is stopped", function ()
+			{
+				const v = viewer = makeViewer();
+				const handler = new RecordingHandler();
+				v.pushEventHandler ( handler );
+
+				const first = key ( "keydown", "KeyQ" );
+				v.keyDown ( first );
+				expect ( first.defaultPrevented ).to.be.false;
+
+				handler.handled = true;
+				const second = key ( "keyup", "KeyQ" );
+				v.keyUp ( second );
+				expect ( second.defaultPrevented ).to.be.true;
+			} );
+
+			it ( "Should throw the model when the mouse is let go while moving", function ()
+			{
+				const v = viewer = makeViewer();
+				const { nav } = v.animations;
+				const started: number[] = [];
+				nav.start = ( duration: number ) => { started.push ( duration ); };
+
+				// A drag that ends while moving starts the rotation's animation.
+				drag ( v, 0 );
+				expect ( nav.name ).to.not.be.null;
+				expect ( started ).to.deep.equal ( [ v.options.duration.mouse_throw ] );
+
+				// Not when the mouse stopped before it was let go.
+				started.length = 0;
+				v.mouseDown ( mouse ( "mousedown", { x: 100, y: 100, button: 0, buttons: 1 } ) );
+				v.mouseMove ( mouse ( "mousemove", { x: 110, y: 100, buttons: 1 } ) );
+				v.mouseMove ( mouse ( "mousemove", { x: 110, y: 100, buttons: 1 } ) );
+				v.mouseUp ( mouse ( "mouseup", { x: 110, y: 100, button: 0 } ) );
+				expect ( started ).to.deep.equal ( [] );
+
+				// Nor when animations aren't allowed.
+				v.options.animations.allow = false;
+				drag ( v, 0 );
+				expect ( started ).to.deep.equal ( [] );
+			} );
+
+			it ( "Should stop an animation when a button is pressed or the wheel turns", function ()
+			{
+				const v = viewer = makeViewer();
+				const { nav } = v.animations;
+				nav.set ( "test", () => { /* Nothing. */ } );
+				v.mouseDown ( mouse ( "mousedown", { x: 1, y: 1, button: 1, buttons: 4 } ) );
+				expect ( nav.name ).to.be.null;
+
+				nav.set ( "test", () => { /* Nothing. */ } );
+				v.mouseWheel ( new WheelEvent ( "wheel", { deltaY: 0 } ) );
+				expect ( nav.name ).to.be.null;
+			} );
+		} );
+
+		describe ( "Page events", function ()
+		{
+			it ( "Should handle the canvas's mouse events, unless told not to", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+
+				const canvas = v.canvas;
+				canvas.dispatchEvent ( new MouseEvent ( "mousedown", { button: 0, buttons: 1, cancelable: true } ) );
+				canvas.dispatchEvent ( new MouseEvent ( "mouseup", { button: 0, cancelable: true } ) );
+				canvas.dispatchEvent ( new WheelEvent ( "wheel", { deltaY: 1, cancelable: true } ) );
+				canvas.dispatchEvent ( new MouseEvent ( "mouseleave", { cancelable: true } ) );
+				canvas.dispatchEvent ( new MouseEvent ( "mouseenter", { cancelable: true } ) );
+				const menu = new MouseEvent ( "contextmenu", { cancelable: true } );
+				canvas.dispatchEvent ( menu );
+
+				expect ( typesOf ( received ) ).to.deep.equal ( [
+					"mouse_down", "mouse_up", "mouse_wheel", "mouse_out", "mouse_in",
+				] );
+				expect ( menu.defaultPrevented ).to.be.true;
+
+				// Without mouse listeners, and after it's destroyed, nothing.
+				const quiet = makeViewer ( { noMouseEvents: true } );
+				const none = listenToAll ( quiet );
+				quiet.canvas.dispatchEvent ( new MouseEvent ( "mousedown", { cancelable: true } ) );
+				quiet.destroy();
+				expect ( none ).to.deep.equal ( [] );
+
+				v.destroy();
+				viewer = null;
+				canvas.dispatchEvent ( new MouseEvent ( "mousedown", { cancelable: true } ) );
+				expect ( received.length ).to.equal ( 5 );
+			} );
+
+			it ( "Should handle the page's key events only when using keyboard input", function ()
+			{
+				const v = viewer = makeViewer();
+				v.pushEventHandler ( new RecordingHandler() );
+				const received = listenToAll ( v );
+
+				// Off by default.
+				expect ( v.useKeyboardInput ).to.be.false;
+				globalThis.dispatchEvent ( key ( "keydown", "KeyQ" ) );
+				globalThis.dispatchEvent ( key ( "keyup", "KeyQ" ) );
+				expect ( received ).to.deep.equal ( [] );
+
+				// On, but a held key's repeats are ignored.
+				v.useKeyboardInput = true;
+				globalThis.dispatchEvent ( key ( "keydown", "KeyQ" ) );
+				globalThis.dispatchEvent ( key ( "keydown", "KeyQ", true ) );
+				globalThis.dispatchEvent ( key ( "keyup", "KeyQ" ) );
+				expect ( typesOf ( received ) ).to.deep.equal ( [ "key_down", "key_up" ] );
+
+				// Not after it's destroyed.
+				v.destroy();
+				viewer = null;
+				globalThis.dispatchEvent ( key ( "keydown", "KeyQ" ) );
+				expect ( received.length ).to.equal ( 2 );
+			} );
+		} );
+	} );
+}
