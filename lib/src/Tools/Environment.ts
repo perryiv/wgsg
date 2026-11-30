@@ -24,7 +24,3 @@ export const BUILD_ENVIRONMENT: BuildEnvironment = ( ( ( import.meta as unknown 
 
 export const DEVELOPER_BUILD = !!( BUILD_ENVIRONMENT.DEV );
 export const PRODUCTION_BUILD = !DEVELOPER_BUILD;
-
-export const KEEP_PERFORMANCE_INFO: boolean = (
-	"true" === BUILD_ENVIRONMENT.VITE_KEEP_PERFORMANCE_INFO?.toLowerCase()
-);

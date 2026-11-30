@@ -22,7 +22,6 @@ import { loseDevice } from "../Helpers/DeviceLoss";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
 import { makeRenderGraphInfo, Root } from "../../../lib/src/Render";
 import { DEFAULT_DIFFUSE, TRANSPARENT_BIN } from "../../../lib/src/Tools/Constants";
-import { KEEP_PERFORMANCE_INFO } from "../../../lib/src/Tools/Environment";
 import type { IRenderGraphInfo, IVector3, IVector4 } from "../../../lib/src/Types";
 import {
 	Arrays,
@@ -87,11 +86,11 @@ const makeSquare = ( center: IVector3, facingCamera: boolean, state: State ) : G
 /**
  * Cull and draw the scene into a texture, and read the pixels.
  * @param {Group} scene - The scene.
- * @param {IRenderGraphInfo} [info] - Where both visitors count what they
- * did, which is only filled in when the build keeps performance info.
+ * @param {IRenderGraphInfo} [info] - Where both visitors count what they did.
+ * @param {boolean} [keepPerformanceInfo] - False to not count the draw calls.
  * @returns {Promise<IPixels>} The pixels.
  */
-const drawScene = async ( scene: Group, info: IRenderGraphInfo = makeRenderGraphInfo() ) : Promise < IPixels > =>
+const drawScene = async ( scene: Group, info: IRenderGraphInfo = makeRenderGraphInfo(), keepPerformanceInfo = true ) : Promise < IPixels > =>
 {
 	const root = new Root();
 	const cv = new CullVisitor ( { root } );
@@ -102,6 +101,7 @@ const drawScene = async ( scene: Group, info: IRenderGraphInfo = makeRenderGraph
 	const texture = makeTexture ( SIZE );
 	const dv = new DrawVisitor ( { texture } );
 	dv.renderGraphInfo = info;
+	dv.keepPerformanceInfo = keepPerformanceInfo;
 	dv.clearColor = BLUE;
 	dv.draw ( root, 1 );
 	const pixels = await readPixels ( texture );
@@ -477,24 +477,16 @@ export function test ()
 
 			// One shape in three pipelines. Each strip of four makes two
 			// triangles, and the strip of three makes two lines.
-			if ( KEEP_PERFORMANCE_INFO )
-			{
-				expect ( info.numShapes ).to.equal ( 1 );
-				expect ( info.numPipelines ).to.equal ( 3 );
-				expect ( info.numDrawCalls ).to.equal ( 3 );
-				expect ( info.numTriangles ).to.equal ( 4 );
-				expect ( info.numLines ).to.equal ( 2 );
-				expect ( info.numPoints ).to.equal ( 0 );
-			}
+			expect ( info.numShapes ).to.equal ( 1 );
+			expect ( info.numPipelines ).to.equal ( 3 );
+			expect ( info.numDrawCalls ).to.equal ( 3 );
+			expect ( info.numTriangles ).to.equal ( 4 );
+			expect ( info.numLines ).to.equal ( 2 );
+			expect ( info.numPoints ).to.equal ( 0 );
 		} );
 
 		it ( "Should count each shape once, and each draw call with what it drew", async function ()
 		{
-			if ( !KEEP_PERFORMANCE_INFO )
-			{
-				this.skip();
-			}
-
 			// A geometry with two triangles, two lines, and three points, and
 			// a square that's another shape.
 			const geom = new Geometry ( {
@@ -519,6 +511,23 @@ export function test ()
 			expect ( info.numTriangles ).to.equal ( 4 );
 			expect ( info.numLines ).to.equal ( 2 );
 			expect ( info.numPoints ).to.equal ( 3 );
+		} );
+
+		it ( "Should not count the draw calls when told not to, but still count the shapes", async function ()
+		{
+			const scene = new Group();
+			scene.addChild ( makeSquare ( [ 0, 0, 0.5 ], true, FlatShading.makeState() ) );
+
+			const info = makeRenderGraphInfo();
+			const pixels = await drawScene ( scene, info, false );
+			expect ( info.numShapes ).to.equal ( 1 );
+			expect ( info.numDrawCalls ).to.equal ( 0 );
+			expect ( info.numTriangles ).to.equal ( 0 );
+			expect ( info.numLines ).to.equal ( 0 );
+			expect ( info.numPoints ).to.equal ( 0 );
+
+			// It still draws.
+			expect ( pixelAt ( pixels, 0, 0 ) ).to.not.deep.equal ( [ 0, 0, 255, 255 ] );
 		} );
 
 		it ( "Should draw the edges of a triangle strip, with each triangle facing the camera", async function ()
@@ -547,11 +556,8 @@ export function test ()
 				const pixels = await drawScene ( scene, info );
 
 				// The shader reads the strip itself, which is still two triangles.
-				if ( KEEP_PERFORMANCE_INFO )
-				{
-					expect ( info.numTriangles, name ).to.equal ( 2 );
-					expect ( info.numDrawCalls, name ).to.equal ( 1 );
-				}
+				expect ( info.numTriangles, name ).to.equal ( 2 );
+				expect ( info.numDrawCalls, name ).to.equal ( 1 );
 
 				// Both triangles face the camera, so they're lit: the diffuse gray
 				// (0.8) plus the ambient (0.02). One facing away would only have

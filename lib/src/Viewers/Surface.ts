@@ -25,7 +25,6 @@ import { vec4 } from "gl-matrix";
 import {
 	BUILD_TIME_LOG_LEVEL,
 	Device,
-	KEEP_PERFORMANCE_INFO,
 	LogLevel,
 } from "../Tools";
 import { Color } from "../Math/Color";
@@ -156,6 +155,7 @@ export class Surface extends BaseClass
 	#frameTimes = new FrameTimes();
 	#renderContinuously = false;
 	#frustumCulling = true;
+	#keepPerformanceInfo = true;
 	#device = 0; // The id of the device the context and draw visitor use.
 	#onDeviceRecovered = () =>
 	{
@@ -312,6 +312,7 @@ export class Surface extends BaseClass
 			draw = new DrawVisitor ( { context } );
 		}
 		draw.renderGraphInfo = this.renderGraphInfo;
+		draw.keepPerformanceInfo = this.#keepPerformanceInfo;
 
 		// Shortcut.
 		const visitors = this.#visitors;
@@ -1030,6 +1031,32 @@ export class Surface extends BaseClass
 	}
 
 	/**
+	 * See if the draw calls, and the triangles, lines, and points they draw,
+	 * are counted in the render graph info.
+	 * @returns {boolean} True if they are counted.
+	 */
+	public get keepPerformanceInfo () : boolean
+	{
+		return this.#keepPerformanceInfo;
+	}
+
+	/**
+	 * Set whether the draw calls, and the triangles, lines, and points they
+	 * draw, are counted in the render graph info. It's on by default. When
+	 * it's off, those counts are zero.
+	 * @param {boolean} state - True to count them.
+	 */
+	public set keepPerformanceInfo ( state: boolean )
+	{
+		this.#keepPerformanceInfo = state;
+		const draw = this.#visitors?.draw;
+		if ( draw )
+		{
+			draw.keepPerformanceInfo = state;
+		}
+	}
+
+	/**
 	 * See if we render again as soon as each frame is done.
 	 * @returns {boolean} True if we render continuously.
 	 */
@@ -1179,11 +1206,8 @@ export class Surface extends BaseClass
 			count: ( this.#frame.count + 1 )
 		};
 
-		// Performance info.
-		if ( KEEP_PERFORMANCE_INFO )
-		{
-			resetRenderGraphInfo ( this.#info );
-		}
+		// Start the counts over for this frame.
+		resetRenderGraphInfo ( this.#info );
 
 		// Record this frame if we're measuring and done warming up.
 		const measurement = this.#measurement;

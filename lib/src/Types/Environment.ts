@@ -23,6 +23,5 @@ export interface BuildEnvironment
 	SSR: boolean;     // Server side rendering.
 
 	// These are defined in app/.env* files. Vite always gives them as strings.
-	VITE_KEEP_PERFORMANCE_INFO?: string;
 	VITE_LOG_LEVEL?: string;
 };

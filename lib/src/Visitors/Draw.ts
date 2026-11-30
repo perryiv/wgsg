@@ -21,7 +21,6 @@ import {
 	Device,
 	GpuTimer,
 	type IGpuTimeCallback,
-	KEEP_PERFORMANCE_INFO,
 } from "../Tools";
 import { Color } from "../Math/Color";
 import {
@@ -142,6 +141,7 @@ export class Draw extends BaseClass
 	#topology: ( GPUPrimitiveTopology | null ) = null; // The pipeline's, or null to draw all.
 	#stripIndexFormat: ( GPUIndexFormat | undefined ) = undefined; // The pipeline's.
 	#info: ( IRenderGraphInfo | null ) = null;
+	#keepPerformanceInfo = true;
 	#device: ( number | null ) = null;
 	#frame = 0;
 	#gpuTimer: ( GpuTimer | null ) = null;
@@ -219,6 +219,26 @@ export class Draw extends BaseClass
 	public set renderGraphInfo ( info: IRenderGraphInfo )
 	{
 		this.#info = info;
+	}
+
+	/**
+	 * See if we count the draw calls, and the triangles, lines, and points
+	 * they draw.
+	 * @returns {boolean} True if we count them.
+	 */
+	public get keepPerformanceInfo () : boolean
+	{
+		return this.#keepPerformanceInfo;
+	}
+
+	/**
+	 * Set whether we count the draw calls, and the triangles, lines, and
+	 * points they draw. It's on by default.
+	 * @param {boolean} state - True to count them.
+	 */
+	public set keepPerformanceInfo ( state: boolean )
+	{
+		this.#keepPerformanceInfo = state;
 	}
 
 	/**
@@ -996,7 +1016,7 @@ export class Draw extends BaseClass
 	 */
 	protected addPerformanceInfo ( topology: GPUPrimitiveTopology, numVertices: number ) : void
 	{
-		if ( !KEEP_PERFORMANCE_INFO )
+		if ( !this.#keepPerformanceInfo )
 		{
 			return;
 		}
