@@ -17,4 +17,5 @@ export * from "./Commands";
 export * from "./FrameMeasurement";
 export * from "./FrameTimes";
 export * from "./Surface";
+export * from "./Theme";
 export * from "./Viewer";

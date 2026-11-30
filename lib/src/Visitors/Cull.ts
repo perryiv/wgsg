@@ -17,6 +17,7 @@ import { makeRenderGraphInfo, Root } from "../Render";
 import { Multiply as BaseClass } from "./Multiply";
 import { DEVELOPER_BUILD } from "../Tools/Environment";
 import { type ShaderBase, SolidColor } from "../Shaders";
+import { Theme } from "../Viewers/Theme";
 import type { IRenderGraphInfo } from "../Types";
 import {
 	Geometry,
@@ -96,6 +97,7 @@ export class Cull extends BaseClass
 	#defaultState: State;
 	#currentState: ( State | null ) = null;
 	#info: ( IRenderGraphInfo | null ) = null;
+	#theme: Theme = new Theme();
 	#matrix = -1; // The index of the current matrix in the render graph, or -1.
 	#frustum: ( Frustum | null ) = null; // In the current node's coordinates.
 	#topFrustum: ( Frustum | null ) = null; // The one that was set.
@@ -179,6 +181,25 @@ export class Cull extends BaseClass
 	public set renderGraphInfo ( info: IRenderGraphInfo )
 	{
 		this.#info = info;
+	}
+
+	/**
+	 * Get the theme, which decides the state each node is drawn with.
+	 * @returns {Theme} The theme.
+	 */
+	public get theme () : Theme
+	{
+		return this.#theme;
+	}
+
+	/**
+	 * Set the theme, which decides the state each node is drawn with.
+	 * @param {Theme | null} theme - The theme, or null for one that uses
+	 * each node's own state.
+	 */
+	public set theme ( theme: ( Theme | null ) )
+	{
+		this.#theme = ( theme ?? new Theme() );
 	}
 
 	/**
@@ -349,7 +370,7 @@ export class Cull extends BaseClass
 
 		// Save the current state and set the new one.
 		const original = this.currentState;
-		this.maybeSetCurrentState ( group.state );
+		this.maybeSetCurrentState ( this.theme.getGroupState ( group ) );
 
 		// Call the base class's function.
 		super.visitGroup ( group );
@@ -381,7 +402,7 @@ export class Cull extends BaseClass
 
 		// Save the current state and set the new one.
 		const original = this.currentState;
-		this.maybeSetCurrentState ( tr.state );
+		this.maybeSetCurrentState ( this.theme.getTransformState ( tr ) );
 
 		// The shapes below have a new matrix. It's added to the render graph
 		// when the first of them is.
@@ -447,7 +468,7 @@ export class Cull extends BaseClass
 
 		// Save the current state and set the new one.
 		const original = this.currentState;
-		this.maybeSetCurrentState ( proj.state );
+		this.maybeSetCurrentState ( this.theme.getProjectionState ( proj ) );
 
 		// Call the base class's function.
 		super.visitProjection ( proj );
@@ -496,7 +517,7 @@ export class Cull extends BaseClass
 
 		// Save the current state and set the new one.
 		const original = this.currentState;
-		this.maybeSetCurrentState ( shape.state );
+		this.maybeSetCurrentState ( this.theme.getShapeState ( shape ) );
 
 		// Shortcuts.
 		const root = this.root;
