@@ -16,6 +16,7 @@ import { test as testFrameMeasurement } from "./FrameMeasurement";
 import { test as testFrameTimes } from "./FrameTimes";
 import { test as testInteraction } from "./Interaction";
 import { test as testSurface } from "./Surface";
+import { test as testTheme } from "./Theme";
 import { test as testViewer } from "./Viewer";
 
 describe ( "Viewers", function ()
@@ -23,6 +24,7 @@ describe ( "Viewers", function ()
 	testFrameMeasurement();
 	testFrameTimes();
 	testSurface();
+	testTheme();
 	testViewer();
 	testInteraction();
 } );

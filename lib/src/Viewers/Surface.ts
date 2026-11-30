@@ -21,6 +21,7 @@ import { ViewFrustum } from "../Math/ViewFrustum";
 import { makeRenderGraphInfo, resetRenderGraphInfo, Root } from "../Render";
 import { Perspective, ProjectionBase as Projection } from "../Projections";
 import { SolidColor } from "../Shaders";
+import { Theme } from "./Theme";
 import { vec4 } from "gl-matrix";
 import {
 	BUILD_TIME_LOG_LEVEL,
@@ -155,6 +156,7 @@ export class Surface extends BaseClass
 	#frameTimes = new FrameTimes();
 	#renderContinuously = false;
 	#frustumCulling = true;
+	#theme: Theme = new Theme();
 	#keepPerformanceInfo = true;
 	#device = 0; // The id of the device the context and draw visitor use.
 	#onDeviceRecovered = () =>
@@ -903,6 +905,9 @@ export class Surface extends BaseClass
 		// Skip what's out of view, unless that's turned off.
 		cv.frustum = ( this.#frustumCulling ? new ViewFrustum ( cv.projMatrix ) : null );
 
+		// Make sure it uses our theme.
+		cv.theme = this.#theme;
+
 		// Tell the visitor that it should return to its initial state.
 		// This will clear the layers.
 		cv.reset();
@@ -1028,6 +1033,25 @@ export class Surface extends BaseClass
 	public set frustumCulling ( state: boolean )
 	{
 		this.#frustumCulling = state;
+	}
+
+	/**
+	 * Get the theme.
+	 * @returns {Theme} The theme.
+	 */
+	public get theme () : Theme
+	{
+		return this.#theme;
+	}
+
+	/**
+	 * Set the theme.
+	 * @param {Theme | null} theme - The theme, or null for one that uses
+	 * each node's own state.
+	 */
+	public set theme ( theme: ( Theme | null ) )
+	{
+		this.#theme = ( theme ?? new Theme() );
 	}
 
 	/**

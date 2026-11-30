@@ -19,7 +19,10 @@ import { getNextId } from "../../../lib/src/Tools/Functions";
 import { mat4 } from "gl-matrix";
 import { Perspective } from "../../../lib/src/Projections/Perspective";
 import { Sphere } from "../../../lib/src/Math/Sphere";
-import { SphereNode } from "../../../lib/src/Scene/Nodes";
+import { type Shape, SphereNode } from "../../../lib/src/Scene/Nodes";
+import { Cull as CullVisitor } from "../../../lib/src/Visitors/Cull";
+import { State } from "../../../lib/src/Scene/State/State";
+import { Theme } from "../../../lib/src/Viewers/Theme";
 import { Viewer } from "../../../lib/src/Viewers/Viewer";
 import type { IMatrix44, IVector3 } from "../../../lib/src/Types";
 import { MAX_FAR_DISTANCE, MIN_NEAR_DISTANCE } from "../../../lib/src/Tools/Constants";
@@ -228,6 +231,45 @@ export function test ()
 			const { near: n2, far: f2 } = proj;
 			expect ( n1 ).to.equal ( n2 );
 			expect ( f1 ).to.equal ( f2 );
+
+			viewer.destroy();
+		} );
+
+		it ( "Should ask the theme for the state of the model when it renders, even with another cull visitor", function ()
+		{
+			const viewer = new Viewer ( makeSurfaceInput() );
+			viewer.resize ( 100, 100 );
+			const sphere = new SphereNode ( { center: [ 0, 0, 0 ], radius: 1 } );
+			viewer.modelScene = sphere;
+			viewer.viewAll ( { animate: false } );
+
+			const asked: Shape[] = [];
+			class Recording extends Theme
+			{
+				public override getShapeState ( shape: Shape ) : ( State | null )
+				{
+					asked.push ( shape );
+					return super.getShapeState ( shape );
+				}
+			}
+			const theme = new Recording();
+			viewer.theme = theme;
+			viewer.render();
+			expect ( asked ).to.include ( sphere );
+			expect ( viewer.cullVisitor.theme ).to.equal ( theme );
+
+			// Still when the cull visitor is replaced.
+			viewer.cullVisitor = new CullVisitor ( { defaultState: new State() } );
+			asked.length = 0;
+			viewer.render();
+			expect ( asked ).to.include ( sphere );
+			expect ( viewer.cullVisitor.theme ).to.equal ( theme );
+
+			// Not after it's taken away.
+			viewer.theme = null;
+			asked.length = 0;
+			viewer.render();
+			expect ( asked.length ).to.equal ( 0 );
 
 			viewer.destroy();
 		} );

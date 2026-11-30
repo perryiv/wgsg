@@ -17,6 +17,7 @@ import { expect } from "chai";
 import { makeSurfaceInput, needsPage } from "../Helpers/Page";
 import { getNextId } from "../../../lib/src/Tools/Functions";
 import { Surface } from "../../../lib/src/Viewers/Surface";
+import { Theme } from "../../../lib/src/Viewers/Theme";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -93,6 +94,21 @@ export function test ()
 			expect ( surface.frustumCulling ).to.be.true;
 			surface.frustumCulling = false;
 			expect ( surface.frustumCulling ).to.be.false;
+			surface.destroy();
+		} );
+
+		it ( "Should always have a theme, and use a new default one for null", function ()
+		{
+			const surface = new Surface ( makeSurfaceInput() );
+			expect ( surface.theme ).to.be.instanceOf ( Theme );
+
+			const theme = new Theme();
+			surface.theme = theme;
+			expect ( surface.theme ).to.equal ( theme );
+
+			surface.theme = null;
+			expect ( surface.theme ).to.be.instanceOf ( Theme );
+			expect ( surface.theme ).to.not.equal ( theme );
 			surface.destroy();
 		} );
 
