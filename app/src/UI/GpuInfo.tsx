@@ -197,11 +197,18 @@ export function GpuInfo ()
 				>
 					{ text }
 				</div>
-				<Button
-					onClick = { handleCopy }
+				<div
+					style = { {
+						marginTop: "6px",
+					} }
 				>
-					{ copied ? "Copied" : "Copy" }
-				</Button>
+					<Button
+						outlined = { true }
+						onClick = { handleCopy }
+					>
+						{ copied ? "Copied" : "Copy" }
+					</Button>
+				</div>
 			</div>
 		</Panel>
 	);
