@@ -117,12 +117,15 @@ const listenToAll = ( viewer: Viewer ) : IReceived[] =>
  * @param {number} input.y - The offset from the canvas's top edge.
  * @param {number} [input.button] - The button that changed, for down and up.
  * @param {number} [input.buttons] - The buttons that are down, as bits.
+ * @param {number[]} [input.client] - The point in the window, if it's not
+ * the same as the offset, like when the canvas isn't at the window's corner.
  * @returns {MouseEvent} The event.
  */
-const mouse = ( type: string, input: { x: number, y: number, button?: number, buttons?: number } ) : MouseEvent =>
+const mouse = ( type: string, input: { x: number, y: number, button?: number, buttons?: number, client?: [ number, number ] } ) : MouseEvent =>
 {
-	const { x, y, button = 0, buttons = 0 } = input;
-	const event = new MouseEvent ( type, { button, buttons, clientX: x, clientY: y, cancelable: true } );
+	const { x, y, button = 0, buttons = 0, client = [ x, y ] } = input;
+	const [ clientX, clientY ] = client;
+	const event = new MouseEvent ( type, { button, buttons, clientX, clientY, cancelable: true } );
 	Object.defineProperty ( event, "offsetX", { value: x } );
 	Object.defineProperty ( event, "offsetY", { value: y } );
 	return event;
@@ -489,13 +492,15 @@ export function test ()
 				expect ( v.mousePrevious ).to.be.null;
 			} );
 
-			it ( "Should start over when the mouse comes back, at the event's client point", function ()
+			it ( "Should start over when the mouse comes back, at the event's offset point", function ()
 			{
 				const v = viewer = makeViewer();
 				v.pushEventHandler ( new RecordingHandler() );
 
+				// The canvas is not at the window's corner, so the client point
+				// is different.
 				v.keyDown ( key ( "keydown", "KeyA" ) );
-				v.mouseIn ( mouse ( "mouseenter", { x: 30, y: 40 } ) );
+				v.mouseIn ( mouse ( "mouseenter", { x: 30, y: 40, client: [ 130, 240 ] } ) );
 
 				expect ( v.mouseButtonsDown.size ).to.equal ( 0 );
 				expect ( v.keysDown.size ).to.equal ( 0 );

@@ -1095,7 +1095,7 @@ export class Viewer extends BaseClass
 
 		this.mouseButtonsDown.clear();
 		this.keysDown.clear();
-		this.mouseCurrent = [ input.clientX, input.clientY ];
+		this.mouseCurrent = [ input.offsetX, input.offsetY ];
 		this.mousePrevious = null;
 
 		const handler = this.eventHandlerOrNavigator;
