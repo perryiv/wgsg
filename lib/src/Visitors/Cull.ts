@@ -555,14 +555,22 @@ export class Cull extends BaseClass
 		let added = false;
 		const add = ( topology: GPUPrimitiveTopology, stripIndexFormat?: GPUIndexFormat ) =>
 		{
-			if ( !shader.supportsTopology ( topology ) )
+			// The theme can give the primitives with this topology their own
+			// state, or null for the shape's.
+			const drawn = ( this.theme.getTopologyState ( shape, topology ) ?? state );
+			const drawnShader = drawn.shader;
+			if ( !drawnShader )
 			{
-				warnUnsupported ( shader, topology );
+				throw new Error ( `Shape ${shape.id} has no shader for its ${topology} primitives` );
+			}
+			if ( !drawnShader.supportsTopology ( topology ) )
+			{
+				warnUnsupported ( drawnShader, topology );
 				return;
 			}
-			const pipeline = bin.getPipeline ( info, state, { topology, stripIndexFormat, vertexColors, texCoords } );
+			const pipeline = bin.getPipeline ( info, drawn, { topology, stripIndexFormat, vertexColors, texCoords } );
 			const pmg = pipeline.getProjMatrixGroup ( info, this.projMatrix, this.projMatrixKey );
-			const sg = pmg.getStateGroup ( info, state );
+			const sg = pmg.getStateGroup ( info, drawn );
 			bin.addShape ( { pipeline, pmg, sg, shape, matrix: this.#matrix, depth } );
 			added = true;
 		};

@@ -18,6 +18,7 @@ import { Base as BaseClass } from "../Base/Base";
 import type {
 	Geometry,
 	Group,
+	IPrimitiveList,
 	ProjectionNode as Projection,
 	Node as SceneNode,
 	Shape,
@@ -112,5 +113,29 @@ export class Theme extends BaseClass
 	public getShapeState ( shape: Shape ) : ( State | null )
 	{
 		return this.getNodeState ( shape );
+	}
+
+	/**
+	 * Get the state to use for the given primitives.
+	 * @param {Shape} shape - The shape.
+	 * @param {IPrimitiveList} prims - The primitives.
+	 * @returns {State | null} The primitives' state.
+	 */
+	public getPrimitiveListState ( shape: Shape, prims: IPrimitiveList ) : ( State | null )
+	{
+		void prims;
+		return this.getShapeState ( shape );
+	}
+
+	/**
+	 * Get the state to use for the given primitives.
+	 * @param {Shape} shape - The shape.
+	 * @param {GPUPrimitiveTopology} topology - The topology.
+	 * @returns {State | null} The primitives' state.
+	 */
+	public getTopologyState ( shape: Shape, topology: GPUPrimitiveTopology ) : ( State | null )
+	{
+		void topology;
+		return this.getShapeState ( shape );
 	}
 }
