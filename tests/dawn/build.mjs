@@ -50,7 +50,6 @@ await esbuild.build ( {
 			DEV: true,
 			PROD: false,
 			MODE: "development",
-			VITE_KEEP_PERFORMANCE_INFO: "true",
 		} ),
 	},
 	external: [ "webgpu" ],

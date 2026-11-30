@@ -231,5 +231,33 @@ export function test ()
 
 			viewer.destroy();
 		} );
+
+		it ( "Should count each frame from zero, and count the draw calls unless that's turned off", function ()
+		{
+			const viewer = new Viewer ( makeSurfaceInput() );
+			viewer.resize ( 100, 100 );
+			viewer.modelScene = new SphereNode ( { center: [ 0, 0, 0 ], radius: 1 } );
+			viewer.viewAll ( { animate: false } );
+			expect ( viewer.keepPerformanceInfo ).to.be.true;
+			expect ( viewer.drawVisitor.keepPerformanceInfo ).to.be.true;
+
+			// The same counts each frame, not more.
+			const info = viewer.renderGraphInfo;
+			viewer.render();
+			const first = { ...info };
+			viewer.render();
+			expect ( info ).to.deep.equal ( first );
+			expect ( first.numShapes ).to.be.greaterThan ( 0 );
+			expect ( first.numDrawCalls ).to.be.greaterThan ( 0 );
+			expect ( first.numTriangles ).to.be.greaterThan ( 0 );
+
+			// Without the draw calls, the rest is the same.
+			viewer.keepPerformanceInfo = false;
+			expect ( viewer.drawVisitor.keepPerformanceInfo ).to.be.false;
+			viewer.render();
+			expect ( info ).to.deep.equal ( { ...first, numDrawCalls: 0, numTriangles: 0, numLines: 0, numPoints: 0 } );
+
+			viewer.destroy();
+		} );
 	} );
 };
