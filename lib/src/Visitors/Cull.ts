@@ -522,18 +522,7 @@ export class Cull extends BaseClass
 		// Shortcuts.
 		const root = this.root;
 		const state = this.currentState;
-		const { shader } = state;
 		const info = this.renderGraphInfo;
-
-		// We need a shader.
-		if ( !shader )
-		{
-			throw new Error ( `Shape ${shape.id} has no shader` );
-		}
-
-		// Get or make the containers we need.
-		const layer = root.getLayer ( info, state.layer );
-		const bin = layer.getBin ( info, state.bin, state.binSort );
 		const geometry = ( ( shape instanceof Geometry ) ? shape : null );
 		const vertexColors = ( true === geometry?.hasVertexColors );
 		const texCoords = ( true === geometry?.hasTexCoords );
@@ -544,19 +533,20 @@ export class Cull extends BaseClass
 			this.#matrix = root.addMatrix ( info, this.viewMatrix );
 		}
 
-		// Its depth, if the bin is sorted by it.
-		const depth = ( bin.sorted ? this.getDepth ( shape ) : 0 );
+		// Its depth, found the first time a sorted bin needs it.
+		let depth: ( number | null ) = null;
 
 		// Add our shape once for each topology its primitives have, because
 		// the topology, and the index format of strips with indices, are part
-		// of the pipeline. Each time it has the same
-		// matrix and depth. When drawn, each pipeline only draws the shape's
-		// primitives with its topology. It's still one shape in the info.
+		// of the pipeline. Each time it has the same matrix and depth. When
+		// drawn, each pipeline only draws the shape's primitives with its
+		// topology. It's still one shape in the info.
 		let added = false;
 		const add = ( topology: GPUPrimitiveTopology, stripIndexFormat?: GPUIndexFormat ) =>
 		{
 			// The theme can give the primitives with this topology their own
-			// state, or null for the shape's.
+			// state, or null for the shape's. Its shader, layer, and bin are
+			// used.
 			const drawn = ( this.theme.getTopologyState ( shape, topology ) ?? state );
 			const drawnShader = drawn.shader;
 			if ( !drawnShader )
@@ -568,10 +558,16 @@ export class Cull extends BaseClass
 				warnUnsupported ( drawnShader, topology );
 				return;
 			}
+			const layer = root.getLayer ( info, drawn.layer );
+			const bin = layer.getBin ( info, drawn.bin, drawn.binSort );
+			if ( bin.sorted && ( null === depth ) )
+			{
+				depth = this.getDepth ( shape );
+			}
 			const pipeline = bin.getPipeline ( info, drawn, { topology, stripIndexFormat, vertexColors, texCoords } );
 			const pmg = pipeline.getProjMatrixGroup ( info, this.projMatrix, this.projMatrixKey );
 			const sg = pmg.getStateGroup ( info, drawn );
-			bin.addShape ( { pipeline, pmg, sg, shape, matrix: this.#matrix, depth } );
+			bin.addShape ( { pipeline, pmg, sg, shape, matrix: this.#matrix, depth: ( depth ?? 0 ) } );
 			added = true;
 		};
 

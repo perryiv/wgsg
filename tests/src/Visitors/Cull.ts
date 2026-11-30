@@ -21,6 +21,7 @@ import { Theme } from "../../../lib/src/Viewers/Theme";
 import { PhongEdges } from "../../../lib/src/Shaders/PhongEdges";
 import { makeRenderGraphInfo, Root, type StateGroup } from "../../../lib/src/Render";
 import type { IMatrix44 } from "../../../lib/src/Types";
+import { TRANSPARENT_BIN } from "../../../lib/src/Tools/Constants";
 import {
 	Arrays,
 	Geometry,
@@ -234,6 +235,59 @@ export function test ()
 			const { root: themed } = cullScene ( scene, null, new Replace() );
 			expect ( Array.from ( getStates ( themed ) ) ).to.deep.equal ( [ replaced ] );
 			expect ( getEntries ( themed ).length ).to.equal ( 4 );
+		} );
+
+		it ( "Should put each topology in the bin of the state its theme gives", function ()
+		{
+			// A geometry with triangles and lines, and a theme that gives the
+			// lines a state in the sorted transparent bin.
+			const geom = makeTrianglesAndLines();
+			geom.state = SolidColor.makeState();
+			geom.state.name = "shape";
+			const lines = SolidColor.makeState();
+			lines.name = "lines";
+			lines.bin = TRANSPARENT_BIN;
+			lines.binSort = "back-to-front";
+			class LinesTheme extends Theme
+			{
+				public override getTopologyState ( shape: Shape, topology: GPUPrimitiveTopology ) : ( State | null )
+				{
+					return ( ( "line-list" === topology ) ? lines : super.getTopologyState ( shape, topology ) );
+				}
+			}
+			const scene = new Group();
+			scene.addChild ( geom );
+			const { root, info } = cullScene ( scene, null, new LinesTheme() );
+
+			// What each bin has.
+			const found: { bin: number, topology: GPUPrimitiveTopology, state: string, sorted: boolean }[] = [];
+			root.forEachLayer ( ( layer ) => layer.forEachBin ( ( bin, index ) =>
+			{
+				bin.forEachPipeline ( ( pipeline ) =>
+				{
+					pipeline.forEachProjMatrixGroup ( ( pmg ) =>
+					{
+						pmg.forEachStateGroup ( ( sg: StateGroup ) =>
+						{
+							if ( sg.numShapes > 0 )
+							{
+								found.push ( { bin: index, topology: pipeline.topology, state: sg.state.name, sorted: false } );
+							}
+						} );
+					} );
+				} );
+				bin.forEachSortedShape ( ( item ) =>
+				{
+					found.push ( { bin: index, topology: item.pipeline.topology, state: item.sg.state.name, sorted: true } );
+				} );
+			} ) );
+
+			expect ( found ).to.deep.equal ( [
+				{ bin: 0, topology: "triangle-list", state: "shape", sorted: false },
+				{ bin: TRANSPARENT_BIN, topology: "line-list", state: "lines", sorted: true },
+			] );
+			expect ( info.numShapes ).to.equal ( 1 );
+			expect ( info.numBins ).to.equal ( 2 );
 		} );
 
 		it ( "Should use the topology of a geometry's primitives, even without a state", function ()
