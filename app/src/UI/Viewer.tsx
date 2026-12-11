@@ -13,12 +13,14 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { buildSceneSpheres } from "../Tools";
+import { OpenFileButton } from "./OpenFile";
 import { modelNames, useViewerStore } from "../State";
 import CloseIcon from "@mui/icons-material/Close";
 import {
 	IconButton,
 	LinearProgress,
 	Paper,
+	useMediaQuery,
 } from "@mui/material";
 import {
 	DragEvent,
@@ -137,18 +139,22 @@ const setCullBackFaces = ( scene: SceneNode, on: boolean ) : void =>
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-export function Viewer ( { viewerId, ...rest }: IViewerProps )
+export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 {
 	// Get the state.
 	const [ boxesScene, setBoxesScene ] = useState < SceneNode | null > ( null );
+	const [ hasModel, setHasModel ] = useState ( false );
 	const [ id, ] = useState < number > ( getNextId ( "Viewer Component" ) );
 	const [ progress, setProgress ] = useState < number > ( 0 );
 	const canvas = useRef < HTMLCanvasElement | null > ( null );
 	const loader = useRef < Reader > ( null );
+	const clearOpenRequest  = useViewerStore ( ( store ) => store.clearOpenRequest );
 	const createViewerState = useViewerStore ( ( store ) => store.createViewerState );
+	const openRequest       = useViewerStore ( ( store ) => store.openRequest );
 	const setCurrentViewer  = useViewerStore ( ( store ) => store.setCurrentViewer );
 	const setViewerState    = useViewerStore ( ( store ) => store.setViewerState );
 	const viewerStates      = useViewerStore ( ( store ) => store.viewers );
+	const finePointer = useMediaQuery ( "(pointer: fine)" );
 
 	//
 	// Get the viewer, which may be null.
@@ -360,7 +366,7 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 	//
 	// Handle when the mouse drags a file over this component.
 	//
-	const handleDragOver = useCallback ( ( event: DragEvent < HTMLCanvasElement > ) =>
+	const handleDragOver = useCallback ( ( event: DragEvent < HTMLDivElement > ) =>
 	{
 		event.preventDefault();
 		event.stopPropagation();
@@ -495,6 +501,9 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 		// Add the model to the scene.
 		viewer.modelScene = model;
 
+		// Hide the hint.
+		setHasModel ( true );
+
 		// Make sure we don't have any boxes from the previous model.
 		const extraScene = viewer.extraScene;
 		extraScene.removeChild ( extraScene.indexOf ( boxesScene ) );
@@ -520,7 +529,7 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 	//
 	// Handle when the mouse drops a file on this component.
 	//
-	const handleDroppedFiles = useCallback ( ( event: DragEvent < HTMLCanvasElement > ) =>
+	const handleDroppedFiles = useCallback ( ( event: DragEvent < HTMLDivElement > ) =>
 	{
 		event.preventDefault();
 		event.stopPropagation();
@@ -544,6 +553,34 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 		void handleFileRead ( file );
 	}, [
 		handleFileRead
+	] );
+
+	//
+	// Handle a request to open a file, from an open file button.
+	//
+	useEffect ( () =>
+	{
+		// Is there a request, and is it for us?
+		if ( openRequest?.viewerId !== viewerId )
+		{
+			return;
+		}
+
+		// It's ours, so take it.
+		clearOpenRequest();
+
+		// Stop any previous file reading.
+		loader.current = null;
+
+		console.log ( "Opened file name:", openRequest.file.name );
+
+		// Handle reading the file. We don't need to wait for it.
+		void handleFileRead ( openRequest.file );
+	}, [
+		clearOpenRequest,
+		handleFileRead,
+		openRequest,
+		viewerId,
 	] );
 
 	//
@@ -723,6 +760,54 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 		);
 	}, [ handleProgressBarClose ] );
 
+	//
+	// Render the hint that says how to open a file. It fades away once a
+	// model is shown, and hides while one is read, to make room for the
+	// progress bar.
+	//
+	const renderHint = useCallback ( ( visible: boolean ) =>
+	{
+		return (
+			<Paper
+				style = { {
+					position: "absolute",
+					bottom: "20px",
+					left: "50%",
+					transform: "translateX(-50%)",
+					width: "max-content",
+					maxWidth: "90%",
+					display: "flex",
+					flexDirection: "column",
+					alignItems: "center",
+					gap: "8px",
+					padding: "10px 14px",
+					borderRadius: "5px",
+					fontSize: "small",
+					textAlign: "center",
+					opacity: ( visible ? 1 : 0 ),
+					transition: "opacity 1s",
+					pointerEvents: ( visible ? "auto" : "none" ),
+				} }
+			>
+				<div>
+					{ finePointer ?
+						"Open or drag and drop an STL, PLY, or glTF file to view it." :
+						"Open an STL, PLY, or glTF file to view it." }
+					<br/>
+					There is no server involved; all processing of the file will
+					happen in JavaScript in this browser.
+				</div>
+				<OpenFileButton
+					outlined = { true }
+					viewerId = { viewerId }
+				/>
+			</Paper>
+		);
+	}, [
+		finePointer,
+		viewerId,
+	] );
+
 	console.log ( `Viewer component ${id} render count ${componentRenderCount++}` );
 
 	//
@@ -731,6 +816,13 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 	return (
 		<div
 			{ ...rest }
+			style = { {
+				// So that the hint and progress bar are placed in this viewer.
+				position: "relative",
+				...style,
+			} }
+			onDragOver = { handleDragOver }
+			onDrop = { handleDroppedFiles }
 		>
 			<canvas
 				style = { {
@@ -738,10 +830,9 @@ export function Viewer ( { viewerId, ...rest }: IViewerProps )
 					height: "100%",
 				} }
 				ref = { canvas }
-				onDragOver = { handleDragOver }
-				onDrop = { handleDroppedFiles }
 			>
 			</canvas>
+			{ renderHint ( ( !hasModel ) && ( progress <= 0 ) ) }
 			{ renderProgressBar ( progress ) }
 		</div>
 	);
