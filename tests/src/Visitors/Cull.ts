@@ -17,6 +17,7 @@ import { Frustum, ViewFrustum } from "../../../lib/src/Math";
 import { mat4 } from "gl-matrix";
 import { State } from "../../../lib/src/Scene/State/State";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
+import { Theme } from "../../../lib/src/Viewers/Theme";
 import { PhongEdges } from "../../../lib/src/Shaders/PhongEdges";
 import { makeRenderGraphInfo, Root, type StateGroup } from "../../../lib/src/Render";
 import type { IMatrix44 } from "../../../lib/src/Types";
@@ -25,6 +26,7 @@ import {
 	Geometry,
 	Group,
 	Indexed,
+	type Node,
 	ProjectionNode,
 	type Shape,
 	SphereNode as Sphere,
@@ -58,14 +60,16 @@ const moveX = ( x: number ) : IMatrix44 =>
  * graph.
  * @param {Group} scene - The scene.
  * @param {Frustum | null} [frustum] - The frustum to cull with, if any.
+ * @param {Theme | null} [theme] - The theme to cull with, if any.
  * @returns {object} The render graph root, and the matrix of each shape.
  */
-const cullScene = ( scene: Group, frustum: ( Frustum | null ) = null ) =>
+const cullScene = ( scene: Group, frustum: ( Frustum | null ) = null, theme: ( Theme | null ) = null ) =>
 {
 	const root = new Root();
 	const cv = new CullVisitor ( { root } );
 	cv.renderGraphInfo = makeRenderGraphInfo();
 	cv.frustum = frustum;
+	cv.theme = theme;
 	cv.reset();
 	scene.accept ( cv );
 
@@ -156,6 +160,80 @@ export function test ()
 			expect ( a instanceof Visitor ).to.be.true;
 			expect ( a instanceof Multiply ).to.be.true;
 			expect ( a.type ).to.be.equal ( "Visitors.Cull" );
+		} );
+
+		it ( "Should always have a theme, and use a new default one for null", function ()
+		{
+			const cv = new CullVisitor ( { defaultState: new State() } );
+			const first = cv.theme;
+			expect ( first ).to.be.instanceOf ( Theme );
+
+			const theme = new Theme();
+			cv.theme = theme;
+			expect ( cv.theme ).to.equal ( theme );
+
+			cv.theme = null;
+			expect ( cv.theme ).to.be.instanceOf ( Theme );
+			expect ( cv.theme ).to.not.equal ( theme );
+		} );
+
+		it ( "Should draw each node with the state its theme gives", function ()
+		{
+			// A transform with a state above a geometry without one, and a
+			// geometry with its own state.
+			// The states have names, because states with the same name share a
+			// state group.
+			const original = SolidColor.makeState();
+			const replaced = SolidColor.makeState();
+			original.name = "original";
+			replaced.name = "replaced";
+			const scene = new Group();
+			const transform = new Transform();
+			transform.state = original;
+			transform.addChild ( makeTrianglesAndLines() );
+			const geom = makeTrianglesAndLines();
+			geom.state = original;
+			scene.addChild ( transform );
+			scene.addChild ( geom );
+
+			// A theme that replaces the original state wherever it is.
+			class Replace extends Theme
+			{
+				protected override getNodeState ( node: Node ) : ( State | null )
+				{
+					return ( ( original === node.state ) ? replaced : node.state );
+				}
+			}
+
+			// Get the state of each state group.
+			const getStates = ( root: Root ) : Set < State > =>
+			{
+				const states = new Set < State > ();
+				root.forEachLayer ( ( layer ) =>
+				{
+					layer.forEachBin ( ( bin ) =>
+					{
+						bin.forEachPipeline ( ( pipeline ) =>
+						{
+							pipeline.forEachProjMatrixGroup ( ( pmg ) =>
+							{
+								pmg.forEachStateGroup ( ( sg: StateGroup ) =>
+								{
+									states.add ( sg.state );
+								} );
+							} );
+						} );
+					} );
+				} );
+				return states;
+			};
+
+			const { root: without } = cullScene ( scene );
+			expect ( Array.from ( getStates ( without ) ) ).to.deep.equal ( [ original ] );
+
+			const { root: themed } = cullScene ( scene, null, new Replace() );
+			expect ( Array.from ( getStates ( themed ) ) ).to.deep.equal ( [ replaced ] );
+			expect ( getEntries ( themed ).length ).to.equal ( 4 );
 		} );
 
 		it ( "Should use the topology of a geometry's primitives, even without a state", function ()
