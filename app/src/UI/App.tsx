@@ -15,6 +15,7 @@
 import { Button } from "./Button";
 import { GpuInfo } from "./GpuInfo";
 import { Initialize } from "./Initialize";
+import { OpenFileButton } from "./OpenFile";
 import { RenderStats } from "./RenderStats";
 import { Panel } from "./Panel";
 import { useTheme } from "@mui/material";
@@ -28,7 +29,6 @@ import {
 	useState,
 } from "react";
 import {
-	DEVELOPER_BUILD,
 	Device,
 	Grid,
 	Viewer as InternalViewer,
@@ -56,7 +56,7 @@ let renderCount = 0;
 
 const LEFT_VIEWER = "left_viewer";
 const RIGHT_VIEWER = "right_viewer";
-const NUM_VIEWERS = ( ( DEVELOPER_BUILD ) ? 2 : 1 );
+const NUM_VIEWERS = 1; // Make it 2 to test two viewers side by side.
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -523,6 +523,10 @@ export function App()
 						alignItems: "flex-start",
 					} }
 				>
+					<OpenFileButton
+						disabled = { disabled }
+					/>
+					{ verticalSpace() }
 					<Button
 						disabled = { disabled }
 						onClick = { handleTrackballMode }

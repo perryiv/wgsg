@@ -32,11 +32,20 @@ export interface IViewerState
 	cullBackFaces: boolean;
 }
 
+export interface IOpenRequest
+{
+	viewerId: string;
+	file: File;
+}
+
 export interface IViewerStore
 {
 	viewers: Map < string, IViewerState >;
 	current: ( string | null );
+	openRequest: ( IOpenRequest | null );
 
+	requestOpenFile: ( file: File, viewerId?: string ) => void;
+	clearOpenRequest: () => void;
 	setCurrentViewer: ( id: ( string | null ) ) => void;
 	setViewerState: ( id: string, state: IViewerState ) => void;
 	createViewerState: () => IViewerState;
@@ -64,6 +73,32 @@ export const useViewerStore = create < IViewerStore > () ( ( set, get ) => (
 {
 	viewers: new Map < string, IViewerState > (),
 	current: null as ( string | null ),
+	openRequest: null as ( IOpenRequest | null ),
+
+	// Ask the viewer to open the file. Without a viewer, it's the current one.
+	// The viewer component watches for this and reads the file.
+	requestOpenFile: ( file: File, viewerId?: string ) : void =>
+	{
+		const id = ( viewerId ?? get().current );
+		if ( !id )
+		{
+			console.warn ( `No viewer to open file: ${file.name}` );
+			return;
+		}
+
+		set ( () =>
+		{
+			return { openRequest: { viewerId: id, file } };
+		} )
+	},
+
+	clearOpenRequest: () : void =>
+	{
+		set ( () =>
+		{
+			return { openRequest: null };
+		} )
+	},
 
 	setCurrentViewer: ( id: ( string | null ) ) : void =>
 	{
