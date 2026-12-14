@@ -14,3 +14,4 @@
 
 export * from "./Scenes";
 export * from "./Viewers";
+export * from "./ViewerPalette";
