@@ -27,7 +27,7 @@ import {
 } from "@mui/material";
 import { useViewerStore } from "../State";
 import { copyScreenshot, saveScreenshot } from "../Tools/Screenshot";
-import { SCENES } from "../Tools/Scenes";
+import { SAMPLE_SCENES } from "../Tools/Scenes";
 import { Viewer } from "./Viewer";
 import {
 	useCallback,
@@ -536,7 +536,7 @@ export function App()
 		const disabled = !viewer;
 
 		// The scenes in the list. Some are only for developers.
-		const listedScenes = SCENES.filter ( ( scene ) => ( showDeveloperControls || !scene.developer ) );
+		const listedScenes = SAMPLE_SCENES.filter ( ( scene ) => ( showDeveloperControls || !scene.developer ) );
 
 		return (
 			<Panel
