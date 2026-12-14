@@ -21,6 +21,7 @@ import {
 	LinearProgress,
 	Paper,
 	useMediaQuery,
+	useTheme,
 } from "@mui/material";
 import {
 	DragEvent,
@@ -155,6 +156,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	const setViewerState    = useViewerStore ( ( store ) => store.setViewerState );
 	const viewerStates      = useViewerStore ( ( store ) => store.viewers );
 	const finePointer = useMediaQuery ( "(pointer: fine)" );
+	const { palette } = useTheme();
 
 	//
 	// Get the viewer, which may be null.
@@ -769,7 +771,10 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	{
 		return (
 			<Paper
+				elevation = { 0 }
 				style = { {
+					// Like the panel on the left.
+					background: ( palette.background.paper + "5" ),
 					position: "absolute",
 					bottom: "20px",
 					left: "50%",
@@ -805,6 +810,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		);
 	}, [
 		finePointer,
+		palette,
 		viewerId,
 	] );
 

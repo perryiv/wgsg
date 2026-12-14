@@ -767,6 +767,7 @@ export function App()
 					position: "absolute",
 					top: "10px",
 					left: "10px",
+					zIndex: 1, // Over the viewers, which are positioned too.
 					display: "flex",
 					flexDirection: "row",
 					gap: "10px",
