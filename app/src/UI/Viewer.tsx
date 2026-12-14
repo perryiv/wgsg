@@ -837,19 +837,24 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 				sx = { panelBackground }
 				style = { {
 					position: "absolute",
-					bottom: "20px",
+					// At the top, where the grid doesn't make it hard to read,
+					// and as far from it as the panel on the left is.
+					top: "10px",
 					left: "50%",
 					transform: "translateX(-50%)",
 					width: "max-content",
 					maxWidth: "90%",
+					// The button on the left, and the text to its right,
+					// centered on each other vertically.
 					display: "flex",
-					flexDirection: "column",
+					flexDirection: "row",
 					alignItems: "center",
-					gap: "8px",
-					padding: "10px 30px",
+					gap: "16px",
+					// More on the right for the close button.
+					padding: "10px 30px 10px 16px",
 					borderRadius: "5px",
 					fontSize: "small",
-					textAlign: "center",
+					textAlign: "left",
 					opacity: ( visible ? 1 : 0 ),
 					// It fades in and out. The background's transition is
 					// repeated here because this replaces the one in "sx".
@@ -857,6 +862,17 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 					pointerEvents: ( visible ? "auto" : "none" ),
 				} }
 			>
+				<div
+					style = { {
+						// So the button doesn't get squeezed when the text wraps.
+						flexShrink: 0,
+					} }
+				>
+					<OpenFileButton
+						outlined = { true }
+						viewerId = { viewerId }
+					/>
+				</div>
 				<div>
 					{ finePointer ?
 						"Open or drag and drop an STL, PLY, or glTF file to view it." :
@@ -865,10 +881,6 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 					There is no server involved; all processing of the file will
 					happen in JavaScript in this browser.
 				</div>
-				<OpenFileButton
-					outlined = { true }
-					viewerId = { viewerId }
-				/>
 				<IconButton
 					size = "small"
 					onClick = { handleClose }
