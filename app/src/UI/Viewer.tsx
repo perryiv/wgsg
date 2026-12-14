@@ -12,7 +12,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-import { getScene, SCENES } from "../Tools";
+import { getSampleScene, SAMPLE_SCENES } from "../Tools";
 import { OpenFileButton } from "./OpenFile";
 import { modelNames, useViewerStore } from "../State";
 import CloseIcon from "@mui/icons-material/Close";
@@ -145,6 +145,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	// Get the state.
 	const [ boxesScene, setBoxesScene ] = useState < SceneNode | null > ( null );
 	const [ hasModel, setHasModel ] = useState ( false );
+	const [ hintClosed, setHintClosed ] = useState ( false );
 	const [ id, ] = useState < number > ( getNextId ( "Viewer Component" ) );
 	const [ progress, setProgress ] = useState < number > ( 0 );
 	const canvas = useRef < HTMLCanvasElement | null > ( null );
@@ -626,7 +627,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		loader.current = null;
 		setProgress ( 0 );
 
-		const scene = getScene ( sceneRequest.name );
+		const scene = getSampleScene ( sceneRequest.name );
 		if ( !scene )
 		{
 			console.warn ( `No scene named: ${sceneRequest.name}` );
@@ -684,7 +685,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		console.log ( `Internal viewer ${newViewer.id} created` );
 
 		// Show the first scene made in code.
-		const scene = SCENES[0];
+		const scene = SAMPLE_SCENES[0];
 		const model = scene.build();
 		modelNames.set ( model, scene.name );
 		newViewer.modelScene = model;
@@ -828,6 +829,9 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	//
 	const renderHint = useCallback ( ( visible: boolean ) =>
 	{
+		// The close button sets this, so the hint stays hidden.
+		const handleClose = () => { setHintClosed ( true ); };
+
 		return (
 			<Paper
 				elevation = { 0 }
@@ -844,7 +848,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 					flexDirection: "column",
 					alignItems: "center",
 					gap: "8px",
-					padding: "10px 14px",
+					padding: "10px 30px",
 					borderRadius: "5px",
 					fontSize: "small",
 					textAlign: "center",
@@ -865,6 +869,21 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 					outlined = { true }
 					viewerId = { viewerId }
 				/>
+				<IconButton
+					size = "small"
+					onClick = { handleClose }
+					style = { {
+						position: "absolute",
+						top: "2px",
+						right: "2px",
+					} }
+				>
+					<CloseIcon
+						style = { {
+							fontSize: "small",
+						} }
+					/>
+				</IconButton>
 			</Paper>
 		);
 	}, [
@@ -897,7 +916,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 				ref = { canvas }
 			>
 			</canvas>
-			{ renderHint ( ( !hasModel ) && ( progress <= 0 ) ) }
+			{ renderHint ( ( !hasModel ) && ( !hintClosed ) && ( progress <= 0 ) ) }
 			{ renderProgressBar ( progress ) }
 		</div>
 	);
