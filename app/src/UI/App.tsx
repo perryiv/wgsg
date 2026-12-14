@@ -132,16 +132,6 @@ export function App()
 	] );
 
 	//
-	// Get the background color for the panel.
-	//
-	const panelBackground = useMemo ( () =>
-	{
-		// Add alpha to the color.
-		return ( palette.background.paper + "5" );
-	},
-	[ palette ] );
-
-	//
 	// Get the build-time timestamp as a formatted string.
 	//
 	const buildTimeStamp = useMemo ( () =>
@@ -541,7 +531,6 @@ export function App()
 		return (
 			<Panel
 				style = { {
-					background: panelBackground,
 					paddingTop: "10px",
 					paddingLeft: "6px",
 					overflow: "hidden",
@@ -763,7 +752,6 @@ export function App()
 		handleViewerReset,
 		infoPanel,
 		palette,
-		panelBackground,
 		sceneName,
 		showDeveloperControls,
 		showPanel,

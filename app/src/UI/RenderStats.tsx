@@ -14,7 +14,6 @@
 
 import { Button } from "./Button";
 import { Panel } from "./Panel";
-import { useTheme } from "@mui/material";
 import { modelNames, useViewerStore } from "../State";
 import {
 	useCallback,
@@ -110,7 +109,6 @@ export function RenderStats()
 	const [ measured, setMeasured ] = useState < IMeasured | null > ( null );
 	const [ measuring, setMeasuring ] = useState ( false );
 	const [ copied, setCopied ] = useState ( false );
-	const { palette } = useTheme();
 	const currentViewerId = useViewerStore ( ( store ) => store.current );
 	const viewerStates = useViewerStore ( ( store ) => store.viewers );
 
@@ -154,16 +152,6 @@ export function RenderStats()
 		} );
 		return { intF, decF };
 	}, [] );
-
-	//
-	// Get the background color for the panel.
-	//
-	const panelBackground = useMemo ( () =>
-	{
-		// Add alpha to the color.
-		return ( palette.background.paper + "5" );
-	},
-	[ palette ] );
 
 	//
 	// Return the formatted viewer render graph info.
@@ -362,11 +350,7 @@ export function RenderStats()
 
 	// Render the panel.
 	return (
-		<Panel
-			style = { {
-				background: panelBackground,
-			} }
-		>
+		<Panel>
 			<div
 				style = { {
 					display: "flex",
