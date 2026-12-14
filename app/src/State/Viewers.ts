@@ -30,6 +30,7 @@ export interface IViewerState
 	edgesVisible: boolean;
 	twoSidedLighting: boolean;
 	cullBackFaces: boolean;
+	sceneName: ( string | null ); // The name of the sample that's shown, if any.
 }
 
 export interface IOpenRequest
@@ -38,14 +39,23 @@ export interface IOpenRequest
 	file: File;
 }
 
+export interface ISceneRequest
+{
+	viewerId: string;
+	name: string;
+}
+
 export interface IViewerStore
 {
 	viewers: Map < string, IViewerState >;
 	current: ( string | null );
 	openRequest: ( IOpenRequest | null );
+	sceneRequest: ( ISceneRequest | null );
 
 	requestOpenFile: ( file: File, viewerId?: string ) => void;
 	clearOpenRequest: () => void;
+	requestScene: ( name: string, viewerId?: string ) => void;
+	clearSceneRequest: () => void;
 	setCurrentViewer: ( id: ( string | null ) ) => void;
 	setViewerState: ( id: string, state: IViewerState ) => void;
 	createViewerState: () => IViewerState;
@@ -74,6 +84,7 @@ export const useViewerStore = create < IViewerStore > () ( ( set, get ) => (
 	viewers: new Map < string, IViewerState > (),
 	current: null as ( string | null ),
 	openRequest: null as ( IOpenRequest | null ),
+	sceneRequest: null as ( ISceneRequest | null ),
 
 	// Ask the viewer to open the file. Without a viewer, it's the current one.
 	// The viewer component watches for this and reads the file.
@@ -97,6 +108,31 @@ export const useViewerStore = create < IViewerStore > () ( ( set, get ) => (
 		set ( () =>
 		{
 			return { openRequest: null };
+		} )
+	},
+
+	// Ask the viewer to show the scene made in code. Without a viewer, it's
+	// the current one. The viewer component watches for this.
+	requestScene: ( name: string, viewerId?: string ) : void =>
+	{
+		const id = ( viewerId ?? get().current );
+		if ( !id )
+		{
+			console.warn ( `No viewer to show scene: ${name}` );
+			return;
+		}
+
+		set ( () =>
+		{
+			return { sceneRequest: { viewerId: id, name } };
+		} )
+	},
+
+	clearSceneRequest: () : void =>
+	{
+		set ( () =>
+		{
+			return { sceneRequest: null };
 		} )
 	},
 
@@ -150,6 +186,7 @@ export const useViewerStore = create < IViewerStore > () ( ( set, get ) => (
 			edgesVisible: false,
 			twoSidedLighting: false,
 			cullBackFaces: true,
+			sceneName: null,
 		};
 	},
 

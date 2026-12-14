@@ -12,7 +12,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-import { buildSceneSpheres } from "../Tools";
+import { getScene, SCENES } from "../Tools";
 import { OpenFileButton } from "./OpenFile";
 import { modelNames, useViewerStore } from "../State";
 import CloseIcon from "@mui/icons-material/Close";
@@ -150,8 +150,10 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	const canvas = useRef < HTMLCanvasElement | null > ( null );
 	const loader = useRef < Reader > ( null );
 	const clearOpenRequest  = useViewerStore ( ( store ) => store.clearOpenRequest );
+	const clearSceneRequest = useViewerStore ( ( store ) => store.clearSceneRequest );
 	const createViewerState = useViewerStore ( ( store ) => store.createViewerState );
 	const openRequest       = useViewerStore ( ( store ) => store.openRequest );
+	const sceneRequest      = useViewerStore ( ( store ) => store.sceneRequest );
 	const setCurrentViewer  = useViewerStore ( ( store ) => store.setCurrentViewer );
 	const setViewerState    = useViewerStore ( ( store ) => store.setViewerState );
 	const viewerStates      = useViewerStore ( ( store ) => store.viewers );
@@ -206,14 +208,6 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	// 	viewerId,
 	// ] );
 
-	//
-	// Build the test scene.
-	//
-	const buildTestScene = useCallback ( () : SceneNode =>
-	{
-		return buildSceneSpheres();
-	},
-	[] );
 
 	//
 	// Adjust the scene for bounding boxes if necessary.
@@ -375,6 +369,79 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	}, [] );
 
 	//
+	// Replace the model in the viewer with this one, which was read from a
+	// file or is a sample made in code.
+	//   name: the file name or the sample's name. The render stats show it
+	//         for this model, and for a sample, the "Load samples" list uses
+	//         it to check the sample's radio button.
+	//   isSample: whether it's a sample, and not from a file.
+	//
+	const showModel = useCallback ( ( model: SceneNode, name: string, isSample: boolean ) =>
+	{
+		// Handle no viewer.
+		if ( !viewer )
+		{
+			console.warn ( `No viewer found with id: ${viewerId}` );
+			return;
+		}
+
+		// To speed things up later, calculate the bounds now.
+		void model.bounds;
+
+		// Show the triangle edges if they are on. Do the same for the other
+		// buttons that change the model, when they're not in their default
+		// state, which is what the file says.
+		if ( edgesVisible )
+		{
+			showTriangleEdges ( model, true );
+		}
+		if ( twoSidedLighting )
+		{
+			setTwoSidedLighting ( model, true );
+		}
+		if ( false === cullBackFaces )
+		{
+			setCullBackFaces ( model, false );
+		}
+
+		// Remember the name, to say which model was measured.
+		modelNames.set ( model, name );
+
+		// Add the model to the scene.
+		viewer.modelScene = model;
+
+		// Remember which sample is shown, if any.
+		const state = viewerStates.get ( viewerId );
+		if ( state )
+		{
+			setViewerState ( viewerId, { ...state, sceneName: ( isSample ? name : null ) } );
+		}
+
+		// Make sure we don't have any boxes from the previous model.
+		const extraScene = viewer.extraScene;
+		extraScene.removeChild ( extraScene.indexOf ( boxesScene ) );
+		setBoxesScene ( null );
+
+		// Move the camera so we see the new model.
+		viewer.viewAll ( { animate: false } );
+
+		// Make the decorators update.
+		viewer.dirtyDecorators();
+
+		// Render so we see the new model.
+		viewer.requestRender();
+	}, [
+		boxesScene,
+		cullBackFaces,
+		edgesVisible,
+		setViewerState,
+		twoSidedLighting,
+		viewer,
+		viewerId,
+		viewerStates,
+	] );
+
+	//
 	// Handle reading the given file.
 	//
 	const handleFileRead = useCallback ( async ( file: File ) =>
@@ -477,61 +544,11 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 			return;
 		}
 
-		// Handle no viewer.
-		if ( !viewer )
-		{
-			console.warn ( `No viewer found with id: ${viewerId}` );
-			return;
-		}
-
-		// To speed things up later, calculate the bounds now.
-		void model.bounds;
-
-		// Show the triangle edges if they are on. Do the same for the other
-		// buttons that change the model, when they're not in their default
-		// state, which is what the file says.
-		if ( edgesVisible )
-		{
-			showTriangleEdges ( model, true );
-		}
-		if ( twoSidedLighting )
-		{
-			setTwoSidedLighting ( model, true );
-		}
-		if ( false === cullBackFaces )
-		{
-			setCullBackFaces ( model, false );
-		}
-
-		// Remember the file's name, to say which model was measured.
-		modelNames.set ( model, file.name );
-
-		// Add the model to the scene.
-		viewer.modelScene = model;
-
-		// Hide the hint.
+		// Show it, and hide the hint.
+		showModel ( model, file.name, false );
 		setHasModel ( true );
-
-		// Make sure we don't have any boxes from the previous model.
-		const extraScene = viewer.extraScene;
-		extraScene.removeChild ( extraScene.indexOf ( boxesScene ) );
-		setBoxesScene ( null );
-
-		// Move the camera so we see the new model.
-		viewer.viewAll ( { animate: false } );
-
-		// Make the decorators update.
-		viewer.dirtyDecorators();
-
-		// Render so we see the new model.
-		viewer.requestRender();
 	}, [
-		boxesScene,
-		cullBackFaces,
-		edgesVisible,
-		twoSidedLighting,
-		viewer,
-		viewerId,
+		showModel,
 	] );
 
 	//
@@ -592,6 +609,39 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	] );
 
 	//
+	// Handle a request to show a scene made in code.
+	//
+	useEffect ( () =>
+	{
+		// Is there a request, and is it for us?
+		if ( sceneRequest?.viewerId !== viewerId )
+		{
+			return;
+		}
+
+		// It's ours, so take it.
+		clearSceneRequest();
+
+		// Stop any file reading, so it doesn't replace the scene.
+		loader.current = null;
+		setProgress ( 0 );
+
+		const scene = getScene ( sceneRequest.name );
+		if ( !scene )
+		{
+			console.warn ( `No scene named: ${sceneRequest.name}` );
+			return;
+		}
+
+		showModel ( scene.build(), scene.name, true );
+	}, [
+		clearSceneRequest,
+		sceneRequest,
+		showModel,
+		viewerId,
+	] );
+
+	//
 	// Handle the progress bar's close button being pressed
 	//
 	const handleProgressBarClose = useCallback ( () =>
@@ -633,13 +683,17 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		const newViewer = new InternalViewer ( { canvas: canvas.current } );
 		console.log ( `Internal viewer ${newViewer.id} created` );
 
-		// Build the scene.
-		newViewer.modelScene = buildTestScene();
+		// Show the first scene made in code.
+		const scene = SCENES[0];
+		const model = scene.build();
+		modelNames.set ( model, scene.name );
+		newViewer.modelScene = model;
 		newViewer.viewAll ( { animate: false } );
 
 		// Put the new viewer and its state in the store.
 		const newState = createViewerState();
 		newState.viewer = newViewer;
+		newState.sceneName = scene.name;
 		setViewerState ( viewerId, newState );
 
 		// We need an immediate change in the state so do this too.
@@ -657,7 +711,6 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		// Return the viewer.
 		return newViewer;
 	}, [
-		buildTestScene,
 		createViewerState,
 		setCurrentViewer,
 		setViewerState,
