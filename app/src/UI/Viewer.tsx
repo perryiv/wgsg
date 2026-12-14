@@ -458,6 +458,12 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 			{
 				console.error ( `Error reading file ${file.name}:`, error );
 			}
+
+			// Hide the progress bar, unless another file is being read now.
+			if ( reader === loader.current )
+			{
+				setProgress ( 0 );
+			}
 			return;
 		}
 
