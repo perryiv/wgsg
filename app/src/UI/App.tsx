@@ -29,6 +29,7 @@ import {
 	useState,
 } from "react";
 import {
+	DEVELOPER_BUILD,
 	Device,
 	Grid,
 	Viewer as InternalViewer,
@@ -80,6 +81,7 @@ export function App()
 	// Get the state.
 	const [ count, setCount ] = useState ( 0 );
 	const [ showPanel, setShowPanel ] = useState ( true );
+	const [ showDeveloperControls, setShowDeveloperControls ] = useState ( DEVELOPER_BUILD );
 	const [ infoPanel, setInfoPanel ] = useState < IInfoPanel > ( null );
 	const [ use16BitIndices, setUse16BitIndices ] = useState ( () => ( PLY.maxVerticesPerGeometry <= PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) );
 	const { palette } = useTheme();
@@ -435,6 +437,15 @@ export function App()
 	] );
 
 	//
+	// Handle the button that shows and hides the developer controls.
+	//
+	const handleShowDeveloperControls = useCallback ( () =>
+	{
+		setShowDeveloperControls ( ( show ) => !show );
+	},
+	[] );
+
+	//
 	// Return a vertical space.
 	//
 	const verticalSpace = useCallback ( ( height?: number ) =>
@@ -546,29 +557,9 @@ export function App()
 					{ verticalSpace() }
 					<Button
 						disabled = { disabled }
-						onClick = { handleAllowAnimations }
-						value = { viewer ? viewer.options.animations.allow : false }
-					>
-						Allow animations
-					</Button>
-					{ verticalSpace() }
-					<Button
-						disabled = { disabled }
-						onClick = { handleViewerRender }
-					>
-						Render viewer
-					</Button>
-					<Button
-						disabled = { disabled }
 						onClick = { handleViewerReset }
 					>
 						Reset navigation
-					</Button>
-					<Button
-						disabled = { disabled }
-						onClick = { handleSimulateDeviceLost }
-					>
-						Simulate device lost
 					</Button>
 					{ verticalSpace() }
 					<Button
@@ -603,24 +594,10 @@ export function App()
 					{ verticalSpace() }
 					<Button
 						disabled = { disabled }
-						onClick = { handleFrustumCulling }
-						value = { viewer ? viewer.frustumCulling : true }
-					>
-						Frustum culling
-					</Button>
-					<Button
-						disabled = { disabled }
 						onClick = { handleShowGrid }
 						value = { viewer ? viewer.getDecorator ( Grid.getClassName() )?.visible : false }
 					>
 						Grid
-					</Button>
-					<Button
-						disabled = { disabled }
-						onClick = { handleShowBoundingBoxes }
-						value = { boxesVisible }
-					>
-						Bounding boxes
 					</Button>
 					<Button
 						disabled = { disabled }
@@ -636,20 +613,67 @@ export function App()
 					>
 						Two-sided lighting
 					</Button>
+					{ verticalSpace() }
 					<Button
-						disabled = { disabled }
-						onClick = { handleCullBackFaces }
-						value = { cullBackFaces }
+						onClick = { handleShowDeveloperControls }
+						value = { showDeveloperControls }
 					>
-						Cull back faces
+						Show developer controls
 					</Button>
-					<Button
-						disabled = { disabled }
-						onClick = { handleUse16BitIndices }
-						value = { use16BitIndices }
-					>
-						16-bit indices
-					</Button>
+					{ ( showDeveloperControls ) ?
+						<>
+							{ verticalSpace() }
+							<Button
+								disabled = { disabled }
+								onClick = { handleAllowAnimations }
+								value = { viewer ? viewer.options.animations.allow : false }
+							>
+								Allow animations
+							</Button>
+							{ verticalSpace() }
+							<Button
+								disabled = { disabled }
+								onClick = { handleViewerRender }
+							>
+								Render viewer
+							</Button>
+							<Button
+								disabled = { disabled }
+								onClick = { handleSimulateDeviceLost }
+							>
+								Simulate device lost
+							</Button>
+							{ verticalSpace() }
+							<Button
+								disabled = { disabled }
+								onClick = { handleFrustumCulling }
+								value = { viewer ? viewer.frustumCulling : true }
+							>
+								Frustum culling
+							</Button>
+							<Button
+								disabled = { disabled }
+								onClick = { handleShowBoundingBoxes }
+								value = { boxesVisible }
+							>
+								Bounding boxes
+							</Button>
+							<Button
+								disabled = { disabled }
+								onClick = { handleCullBackFaces }
+								value = { cullBackFaces }
+							>
+								Cull back faces
+							</Button>
+							<Button
+								disabled = { disabled }
+								onClick = { handleUse16BitIndices }
+								value = { use16BitIndices }
+							>
+								16-bit indices
+							</Button>
+						</> :
+						null }
 					{ verticalSpace() }
 					<div
 						style = { {
@@ -675,6 +699,7 @@ export function App()
 		handleFrustumCulling,
 		handleSaveScreenshot,
 		handleShowBoundingBoxes,
+		handleShowDeveloperControls,
 		handleShowGpuInfo,
 		handleShowGrid,
 		handleShowStats,
@@ -688,6 +713,7 @@ export function App()
 		handleViewerReset,
 		infoPanel,
 		panelBackground,
+		showDeveloperControls,
 		showPanel,
 		twoSidedLighting,
 		use16BitIndices,
