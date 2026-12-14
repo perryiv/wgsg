@@ -23,6 +23,7 @@ import {
 	Radio,
 	Select,
 	SelectChangeEvent,
+	useColorScheme,
 	useTheme,
 } from "@mui/material";
 import { useViewerStore } from "../State";
@@ -92,6 +93,7 @@ export function App()
 	const [ infoPanel, setInfoPanel ] = useState < IInfoPanel > ( null );
 	const [ use16BitIndices, setUse16BitIndices ] = useState ( () => ( PLY.maxVerticesPerGeometry <= PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) );
 	const { palette } = useTheme();
+	const { mode, setMode } = useColorScheme();
 	const createViewerState = useViewerStore ( ( store ) => store.createViewerState );
 	const currentViewerId   = useViewerStore ( ( store ) => store.current );
 	const requestScene      = useViewerStore ( ( store ) => store.requestScene );
@@ -220,6 +222,25 @@ export function App()
 		}
 	},
 	[ count, viewer ] );
+
+	//
+	// Handle the theme buttons. MUI saves the choice so it's used next time.
+	//
+	const handleLightTheme = useCallback ( () =>
+	{
+		setMode ( "light" );
+	},
+	[ setMode ] );
+	const handleDarkTheme = useCallback ( () =>
+	{
+		setMode ( "dark" );
+	},
+	[ setMode ] );
+	const handleSystemTheme = useCallback ( () =>
+	{
+		setMode ( "system" );
+	},
+	[ setMode ] );
 
 	//
 	// Render the 3D viewer.
@@ -653,6 +674,28 @@ export function App()
 					</Button>
 					{ verticalSpace() }
 					<Button
+						onClick = { handleLightTheme }
+						value = { "light" === mode }
+						radio = { true }
+					>
+						Light theme
+					</Button>
+					<Button
+						onClick = { handleDarkTheme }
+						value = { "dark" === mode }
+						radio = { true }
+					>
+						Dark theme
+					</Button>
+					<Button
+						onClick = { handleSystemTheme }
+						value = { "system" === mode }
+						radio = { true }
+					>
+						System theme
+					</Button>
+					{ verticalSpace() }
+					<Button
 						onClick = { handleShowDeveloperControls }
 						value = { showDeveloperControls }
 					>
@@ -734,7 +777,9 @@ export function App()
 		handleAllowAnimations,
 		handleCopyScreenshot,
 		handleCullBackFaces,
+		handleDarkTheme,
 		handleFrustumCulling,
+		handleLightTheme,
 		handleSaveScreenshot,
 		handleSceneChange,
 		handleShowBoundingBoxes,
@@ -744,6 +789,7 @@ export function App()
 		handleShowStats,
 		handleShowTriangleEdges,
 		handleSimulateDeviceLost,
+		handleSystemTheme,
 		handleTrackballMode,
 		handleTurntableMode,
 		handleUse16BitIndices,
@@ -751,6 +797,7 @@ export function App()
 		handleViewerRender,
 		handleViewerReset,
 		infoPanel,
+		mode,
 		palette,
 		sceneName,
 		showDeveloperControls,
