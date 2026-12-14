@@ -50,6 +50,16 @@ export function test ()
 				expect ( Color.linearToSRGB ( Color.sRGBToLinear ( value ) ) ).to.be.closeTo ( value, 1e-9 );
 				expect ( Color.sRGBToLinear ( Color.linearToSRGB ( value ) ) ).to.be.closeTo ( value, 1e-9 );
 			}
+
+			// The ends are exact, so white stays white.
+			for ( const value of [ 0, 1 ] )
+			{
+				expect ( Color.sRGBToLinear ( value ) ).to.equal ( value );
+				expect ( Color.linearToSRGB ( value ) ).to.equal ( value );
+			}
+
+			// Values above 1, like a strong emission, round trip too.
+			expect ( Color.sRGBToLinear ( Color.linearToSRGB ( 2 ) ) ).to.be.closeTo ( 2, 1e-9 );
 		} );
 
 		it ( "Should convert colors with and without alpha, leaving the alpha as it is", function ()

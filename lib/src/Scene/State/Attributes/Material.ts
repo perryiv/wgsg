@@ -24,10 +24,12 @@
 //	  isn't drawn, and the others are drawn opaque, like the leaves of a
 //	  plant drawn on a square. It's off by default.
 //
-//	The colors are linear: 0.5 is half the light, which is drawn as 188 of
-//	255, because the screen's colors are sRGB. The same values are used for
-//	both sides. Vertex colors multiply the ambient and diffuse colors. Shaders
-//	without lighting use the diffuse color.
+//	The colors are sRGB, like a color picked in a paint program or written in
+//	CSS, so a fully lit surface looks as its color is written. The material
+//	gives the shader their linear values, where the numbers are amounts of
+//	light, because the lighting is done in linear. The same values are used
+//	for both sides. Vertex colors, which are linear, multiply the ambient and
+//	diffuse colors. Shaders without lighting use the diffuse color.
 //
 //	The Color attribute is a shortcut that sets only the diffuse color. If a
 //	state has both, the material is used.
@@ -35,6 +37,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Attribute as BaseClass, IAttributeApplyInput } from "../Attribute";
+import { Color as ColorTool } from "../../../Math/Color";
 import { vec4 } from "gl-matrix";
 import type { IVector4 } from "../../../Types";
 import {
@@ -82,6 +85,10 @@ export class Material extends BaseClass
 	#diffuse: IVector4 = [ ...DEFAULT_DIFFUSE ];
 	#specular: IVector4 = [ ...DEFAULT_SPECULAR ];
 	#emission: IVector4 = [ ...DEFAULT_EMISSION ];
+	#linearAmbient: IVector4 = ColorTool.sRGBToLinear ( DEFAULT_AMBIENT );
+	#linearDiffuse: IVector4 = ColorTool.sRGBToLinear ( DEFAULT_DIFFUSE );
+	#linearSpecular: IVector4 = ColorTool.sRGBToLinear ( DEFAULT_SPECULAR );
+	#linearEmission: IVector4 = ColorTool.sRGBToLinear ( DEFAULT_EMISSION );
 	#shininess = DEFAULT_SHININESS;
 	#alphaMask = false;
 	#alphaCutoff = DEFAULT_ALPHA_CUTOFF;
@@ -168,6 +175,7 @@ export class Material extends BaseClass
 	public set ambient ( color: Readonly<IVector4> )
 	{
 		vec4.copy ( this.#ambient, color );
+		this.#linearAmbient = ColorTool.sRGBToLinear ( color );
 	}
 
 	/**
@@ -186,6 +194,7 @@ export class Material extends BaseClass
 	public set diffuse ( color: Readonly<IVector4> )
 	{
 		vec4.copy ( this.#diffuse, color );
+		this.#linearDiffuse = ColorTool.sRGBToLinear ( color );
 	}
 
 	/**
@@ -204,6 +213,7 @@ export class Material extends BaseClass
 	public set specular ( color: Readonly<IVector4> )
 	{
 		vec4.copy ( this.#specular, color );
+		this.#linearSpecular = ColorTool.sRGBToLinear ( color );
 	}
 
 	/**
@@ -222,6 +232,7 @@ export class Material extends BaseClass
 	public set emission ( color: Readonly<IVector4> )
 	{
 		vec4.copy ( this.#emission, color );
+		this.#linearEmission = ColorTool.sRGBToLinear ( color );
 	}
 
 	/**
@@ -347,7 +358,7 @@ export class Material extends BaseClass
 	}
 
 	/**
-	 * Give the shader the values it can use.
+	 * Give the shader the values it can use. Its colors are linear.
 	 * @param {IAttributeApplyInput} input - The input for applying the state attributes.
 	 */
 	public override apply ( input: IAttributeApplyInput ) : void
@@ -355,19 +366,19 @@ export class Material extends BaseClass
 		const { shader } = input;
 		if ( "ambient" in shader )
 		{
-			shader.ambient = this.#ambient;
+			shader.ambient = this.#linearAmbient;
 		}
 		if ( "diffuse" in shader )
 		{
-			shader.diffuse = this.#diffuse;
+			shader.diffuse = this.#linearDiffuse;
 		}
 		if ( "specular" in shader )
 		{
-			shader.specular = this.#specular;
+			shader.specular = this.#linearSpecular;
 		}
 		if ( "emission" in shader )
 		{
-			shader.emission = this.#emission;
+			shader.emission = this.#linearEmission;
 		}
 		if ( "shininess" in shader )
 		{

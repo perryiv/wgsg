@@ -13,6 +13,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+import { Color as ColorTool } from "../Math/Color";
 import { DEFAULT_DIFFUSE } from "../Tools/Constants";
 import { State } from "../Scene";
 import type { IPipelineOptions, IVertexArrayName } from "./ShaderBase";
@@ -30,10 +31,14 @@ import type { IVector4 } from "../Types";
  */
 ///////////////////////////////////////////////////////////////////////////////
 
+// The shader's color is linear. This is the default material's diffuse
+// color, which is sRGB, made linear.
+const LINEAR_DIFFUSE = ColorTool.sRGBToLinear ( DEFAULT_DIFFUSE );
+
 export class SolidColor extends BaseClass
 {
 	static readonly #singleton = makeSingleton ( () => new SolidColor() );
-	#diffuse: IVector4 = [ ...DEFAULT_DIFFUSE ];
+	#diffuse: IVector4 = [ ...LINEAR_DIFFUSE ];
 	#alphaCutoff: ( number | null ) = null;
 
 	// The uniform values. The camera's is the projection matrix, and the
@@ -99,7 +104,7 @@ export class SolidColor extends BaseClass
 	}
 
 	/**
-	 * Set the diffuse color, which is the color drawn.
+	 * Set the diffuse color, which is the color drawn. It is linear.
 	 * @param {IVector4} color - The color.
 	 */
 	public set diffuse ( color: Readonly<IVector4> )
@@ -134,7 +139,7 @@ export class SolidColor extends BaseClass
 	public override reset () : void
 	{
 		super.reset();
-		this.diffuse = DEFAULT_DIFFUSE;
+		this.diffuse = LINEAR_DIFFUSE;
 		this.alphaCutoff = null;
 	}
 

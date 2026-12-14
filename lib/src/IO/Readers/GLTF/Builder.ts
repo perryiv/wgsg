@@ -32,7 +32,8 @@
 //
 //	Each material becomes a state with a Material attribute: the base color
 //	is its diffuse and ambient color, and the emissive color, times the
-//	KHR_materials_emissive_strength if there is one, is its emission. The
+//	KHR_materials_emissive_strength if there is one, is its emission. glTF's
+//	colors are linear and the Material's are sRGB, so they're converted. The
 //	metallic and roughness become its specular color and shininess (see
 //	Specular.ts), unless they're in a texture, which isn't read yet. A clear
 //	coat (KHR_materials_clearcoat) becomes its clear coat, with the shininess
@@ -77,6 +78,7 @@ import { makeVertexSequence, toTriangles } from "../../../Algorithms/Triangles";
 import { toLines } from "../../../Algorithms/Lines";
 import { buildTransparentScene } from "../../../Builders/Transparent";
 import { Cancelled } from "../../Cancelled";
+import { Color as ColorTool } from "../../../Math/Color";
 import { FlatShading, PhongShading, SolidColor } from "../../../Shaders";
 import { decodeImage, getImageBytes, getSamplerSettings, type IImageDecoder } from "./Images";
 import { getErrorMessage } from "../../Functions";
@@ -1188,10 +1190,10 @@ export class Builder
 		const state = ( hasNormals ? PhongShading.makeState() : FlatShading.makeState() );
 		const { specular, shininess } = this.getSpecularOf ( material, index, color );
 		state.addAttribute ( new Material ( {
-			ambient: color,
-			diffuse: color,
-			emission,
-			specular,
+			ambient: ColorTool.linearToSRGB ( color ),
+			diffuse: ColorTool.linearToSRGB ( color ),
+			emission: ColorTool.linearToSRGB ( emission ),
+			specular: ColorTool.linearToSRGB ( specular ),
 			shininess,
 			...this.getClearcoat ( material, index ),
 			...this.getAlphaMask ( material, index ),
@@ -1241,7 +1243,7 @@ export class Builder
 
 		// Make the state.
 		const state = SolidColor.makeState();
-		state.addAttribute ( new Material ( { diffuse, ...this.getAlphaMask ( material, index ) } ) );
+		state.addAttribute ( new Material ( { diffuse: ColorTool.linearToSRGB ( diffuse ), ...this.getAlphaMask ( material, index ) } ) );
 		const texture = this.getTexture ( material?.pbrMetallicRoughness?.baseColorTexture );
 		if ( texture )
 		{

@@ -38,6 +38,7 @@ export const TRANSPARENT_BIN = 1000;
 
 
 // The default material, the same as OpenGL's. See the Material attribute.
+// The colors are sRGB, like the material's.
 export const DEFAULT_AMBIENT:  Readonly<IVector4> = [ 0.2, 0.2, 0.2, 1.0 ];
 export const DEFAULT_DIFFUSE:  Readonly<IVector4> = [ 0.8, 0.8, 0.8, 1.0 ];
 export const DEFAULT_SPECULAR: Readonly<IVector4> = [ 0.0, 0.0, 0.0, 1.0 ];
@@ -51,5 +52,5 @@ export const MAX_SHININESS = 128;
 // pixel whose alpha is below it isn't drawn. glTF's default is the same.
 export const DEFAULT_ALPHA_CUTOFF = 0.5;
 
-// The default ambient light.
+// The default ambient light. It's linear, an amount of light.
 export const DEFAULT_AMBIENT_LIGHT: Readonly<IVector4> = [ 0.1, 0.1, 0.1, 1.0 ];

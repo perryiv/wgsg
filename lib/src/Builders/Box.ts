@@ -311,7 +311,7 @@ class BuildBoxes extends BaseClass
 	/**
 	 * Add the box.
 	 * @param {Box} box - The box to add.
-	 * @param {IVector4} color - The color of the box.
+	 * @param {IVector4} color - The color of the box, which is sRGB.
 	 */
 	protected addBox ( box: Readonly<Box>, color: Readonly<IVector4> ) : void
 	{
@@ -358,8 +358,11 @@ class BuildBoxes extends BaseClass
 			urf[0], urf[1], urf[2],
 		);
 
-		// The lines are opaque, so that they show for semi-transparent nodes too.
-		const c: IVector4 = [ color[0], color[1], color[2], 1 ];
+		// The lines are opaque, so that they show for semi-transparent nodes
+		// too. The color is sRGB, like a material's, and vertex colors are
+		// linear.
+		const linear = ColorTool.sRGBToLinear ( color );
+		const c: IVector4 = [ linear[0], linear[1], linear[2], 1 ];
 
 		// Append a color for each new point.
 		colors.push (

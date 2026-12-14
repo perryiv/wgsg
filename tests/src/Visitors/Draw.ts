@@ -17,7 +17,7 @@ import { expect } from "chai";
 import { FlatShading } from "../../../lib/src/Shaders/FlatShading";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
 import { FlatEdges } from "../../../lib/src/Shaders/FlatEdges";
-import { getPixel, type IPixels, makeTexture, readPixels, toPixel } from "../Helpers/Pixels";
+import { getPixel, type IPixels, makeTexture, readPixels, toLinear, toPixel } from "../Helpers/Pixels";
 import { loseDevice } from "../Helpers/DeviceLoss";
 import { buildTransparentScene } from "../../../lib/src/Builders/Transparent";
 import { makeRenderGraphInfo, Root } from "../../../lib/src/Render";
@@ -58,9 +58,21 @@ const YELLOW: IVector4 = [ 1, 1, 0, 1 ];
 // pixel wide.
 const LINE_Y = ( 1 - ( 8.5 * 2 / SIZE ) );
 
-// The ambient light (0.1) times the default ambient color (0.2), as a pixel
-// value. It's added to every lit color, so black is [ A, A, A ].
-const A = toPixel ( 0.02 );
+// The ambient light (0.1, linear) times the default ambient color (0.2,
+// sRGB, so it's made linear first), and as a pixel value. It's added to
+// every lit color, so black is [ A, A, A ].
+const AMBIENT = ( 0.1 * toLinear ( 0.2 ) );
+const A = toPixel ( AMBIENT );
+
+// The default diffuse gray (0.8, sRGB) lit head on, plus the ambient.
+const GRAY = toPixel ( toLinear ( 0.8 ) + AMBIENT );
+
+// Half-transparent red and green squares, lit head on, so with the ambient
+// too, blended in linear values over the blue background: red over the
+// background, green over red over it, and red over green over it.
+const RED_OVER_BLUE = [ toPixel ( 0.5 ), toPixel ( 0.5 * AMBIENT ), toPixel ( 0.5 + ( 0.5 * AMBIENT ) ), 255 ];
+const GREEN_OVER_RED = [ toPixel ( 0.25 + ( 0.5 * AMBIENT ) ), toPixel ( 0.5 + ( 0.25 * AMBIENT ) ), toPixel ( 0.25 + ( 0.75 * AMBIENT ) ), 255 ];
+const RED_OVER_GREEN = [ toPixel ( 0.5 + ( 0.25 * AMBIENT ) ), toPixel ( 0.25 + ( 0.5 * AMBIENT ) ), toPixel ( 0.25 + ( 0.75 * AMBIENT ) ), 255 ];
 
 /**
  * Make a square in front of the camera.
@@ -153,14 +165,13 @@ const makeTransparentState = ( color: IVector4, depthWrite: boolean ) : State =>
 };
 
 /**
- * Expect the pixel to be the default diffuse gray (0.8) plus the ambient
- * (0.02), give or take rounding.
+ * Expect the pixel to be the default diffuse gray plus the ambient, give or
+ * take rounding.
  * @param {number[]} pixel - The pixel.
  */
 const expectGray = ( pixel: number[] ) : void =>
 {
-	const gray = toPixel ( 0.82 );
-	expectPixel ( pixel, [ gray, gray, gray, 255 ] );
+	expectPixel ( pixel, [ GRAY, GRAY, GRAY, 255 ] );
 };
 
 /**
@@ -276,13 +287,12 @@ export function test ()
 			// Without depth writes, green shows where they overlap. Nothing sorts
 			// the transparent shapes, so green, drawn last, blends over red, which
 			// blends over the blue background. Each lit color has the ambient
-			// 0.02 too, so red over blue is [ 0.5, 0.01, 0.51 ], and green over
-			// that is [ 0.26, 0.505, 0.265 ]. The blending is in linear values.
+			// too. The blending is in linear values.
 			const pixels = await drawScene ( build ( false ) );
-			expectPixel ( pixelAt ( pixels, 0, 0 ), [ toPixel ( 0.26 ), toPixel ( 0.505 ), toPixel ( 0.265 ), 255 ] );
+			expectPixel ( pixelAt ( pixels, 0, 0 ), GREEN_OVER_RED );
 
 			// Only red over the background.
-			expectPixel ( pixelAt ( pixels, -0.4, 0 ), [ toPixel ( 0.5 ), toPixel ( 0.01 ), toPixel ( 0.51 ), 255 ] );
+			expectPixel ( pixelAt ( pixels, -0.4, 0 ), RED_OVER_BLUE );
 
 			// The depth test is still done, so the opaque square in front hides
 			// the green window, although it's drawn first.
@@ -290,7 +300,7 @@ export function test ()
 
 			// With depth writes, red hides green, as if red were opaque there.
 			const written = await drawScene ( build ( true ) );
-			expectPixel ( pixelAt ( written, 0, 0 ), [ toPixel ( 0.5 ), toPixel ( 0.01 ), toPixel ( 0.51 ), 255 ] );
+			expectPixel ( pixelAt ( written, 0, 0 ), RED_OVER_BLUE );
 		} );
 
 		it ( "Should draw a transparent shape's back faces and then its front faces", async function ()
@@ -323,11 +333,10 @@ export function test ()
 			const scene = new Group();
 			scene.addChild ( transparent );
 
-			// Red over green over the background, which is [ 0.505, 0.26, 0.265 ]
-			// with the ambient light. The other order would be green over red,
-			// which is [ 0.26, 0.505, 0.265 ].
+			// Red over green over the background. The other order would be green
+			// over red.
 			const pixels = await drawScene ( scene );
-			expectPixel ( pixelAt ( pixels, 0, 0 ), [ toPixel ( 0.505 ), toPixel ( 0.26 ), toPixel ( 0.265 ), 255 ] );
+			expectPixel ( pixelAt ( pixels, 0, 0 ), RED_OVER_GREEN );
 
 			// Outside the shape is the background.
 			expectPixel ( pixelAt ( pixels, -0.95, 0.95 ), [ 0, 0, 255, 255 ] );
@@ -355,21 +364,17 @@ export function test ()
 				return scene;
 			};
 
-			// Red over green over the background, and green over red. See the
-			// test above for the numbers.
-			const RED_OVER = [ toPixel ( 0.505 ), toPixel ( 0.26 ), toPixel ( 0.265 ), 255 ];
-			const GREEN_OVER = [ toPixel ( 0.26 ), toPixel ( 0.505 ), toPixel ( 0.265 ), 255 ];
 			for ( const nearFirst of [ true, false ] )
 			{
 				const back = await drawScene ( build ( "back-to-front", nearFirst ) );
-				expectPixel ( pixelAt ( back, 0, 0 ), RED_OVER );
+				expectPixel ( pixelAt ( back, 0, 0 ), RED_OVER_GREEN );
 				const front = await drawScene ( build ( "front-to-back", nearFirst ) );
-				expectPixel ( pixelAt ( front, 0, 0 ), GREEN_OVER );
+				expectPixel ( pixelAt ( front, 0, 0 ), GREEN_OVER_RED );
 			}
 
 			// Not sorted, they're drawn in the order they were added.
-			expectPixel ( pixelAt ( await drawScene ( build ( null, true ) ), 0, 0 ), GREEN_OVER );
-			expectPixel ( pixelAt ( await drawScene ( build ( null, false ) ), 0, 0 ), RED_OVER );
+			expectPixel ( pixelAt ( await drawScene ( build ( null, true ) ), 0, 0 ), GREEN_OVER_RED );
+			expectPixel ( pixelAt ( await drawScene ( build ( null, false ) ), 0, 0 ), RED_OVER_GREEN );
 		} );
 
 		it ( "Should sort by the depth after the shape's transforms", async function ()
@@ -389,7 +394,7 @@ export function test ()
 
 			// Red is now at 0.8, so green is drawn over it.
 			const pixels = await drawScene ( scene );
-			expectPixel ( pixelAt ( pixels, 0, 0 ), [ toPixel ( 0.26 ), toPixel ( 0.505 ), toPixel ( 0.265 ), 255 ] );
+			expectPixel ( pixelAt ( pixels, 0, 0 ), GREEN_OVER_RED );
 		} );
 
 		it ( "Should blend in linear values", async function ()
@@ -560,12 +565,11 @@ export function test ()
 				expect ( info.numDrawCalls, name ).to.equal ( 1 );
 
 				// Both triangles face the camera, so they're lit: the diffuse gray
-				// (0.8) plus the ambient (0.02). One facing away would only have
-				// the ambient light.
+				// plus the ambient. One facing away would only have the ambient
+				// light.
 				for ( const [ x, y ] of [ [ -0.3, -0.3 ], [ 0.3, 0.3 ] ] )
 				{
-					const gray = toPixel ( 0.82 );
-					expect ( pixelAt ( pixels, x, y ), `${name} at ${x}, ${y}` ).to.deep.equal ( [ gray, gray, gray, 255 ] );
+					expect ( pixelAt ( pixels, x, y ), `${name} at ${x}, ${y}` ).to.deep.equal ( [ GRAY, GRAY, GRAY, 255 ] );
 				}
 
 				// The diagonal between them, and the outside edges, are darker than
@@ -630,7 +634,7 @@ export function test ()
 			SolidColor.instance.reset();
 
 			const pixels = await drawScene ( scene );
-			const gray = toPixel ( DEFAULT_DIFFUSE[0] );
+			const gray = toPixel ( toLinear ( DEFAULT_DIFFUSE[0] ) );
 			expectPixel ( pixelAt ( pixels, 0, y ), [ gray, gray, gray, 255 ] );
 			expectPixel ( pixelAt ( pixels, 0, 0 ), [ 0, 0, 255, 255 ] );
 		} );

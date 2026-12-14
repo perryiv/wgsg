@@ -13,6 +13,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+import { Color as ColorTool } from "../../../../lib/src/Math/Color";
 import { expect } from "chai";
 import { getSpecular } from "../../../../lib/src/IO/Readers/GLTF/Specular";
 import { Material } from "../../../../lib/src/Scene";
@@ -105,16 +106,18 @@ export function test ()
 			expect ( [ ...plain.specular ] ).to.deep.equal ( [ 0, 0, 0, 1 ] );
 			expect ( plain.shininess ).to.equal ( 0 );
 
-			// A shiny non-metal. The diffuse color stays the base color.
+			// A shiny non-metal. The diffuse color stays the base color. glTF's
+			// colors are linear and the material's are sRGB, so they're made
+			// linear again to compare them.
 			const shiny = await readMaterial ( { pbrMetallicRoughness: { baseColorFactor: [ 1, 0, 0, 1 ], metallicFactor: 0, roughnessFactor: 0.5 } } );
-			expectColor ( shiny.specular, [ 0.19, 0.19, 0.19, 1 ] );
+			expectColor ( ColorTool.sRGBToLinear ( shiny.specular ), [ 0.19, 0.19, 0.19, 1 ] );
 			expect ( shiny.shininess ).to.be.closeTo ( 30, 1e-6 );
 			expect ( [ ...shiny.diffuse ] ).to.deep.equal ( [ 1, 0, 0, 1 ] );
 
 			// A metal keeps its base color as its diffuse color too.
 			const metal = await readMaterial ( { pbrMetallicRoughness: { baseColorFactor: [ 0.5, 0.25, 0, 1 ], roughnessFactor: 0 } } );
-			expectColor ( metal.specular, [ 1, 0.5, 0, 1 ] );
-			expect ( [ ...metal.diffuse ] ).to.deep.equal ( [ 0.5, 0.25, 0, 1 ] );
+			expectColor ( ColorTool.sRGBToLinear ( metal.specular ), [ 1, 0.5, 0, 1 ] );
+			expectColor ( ColorTool.sRGBToLinear ( metal.diffuse ), [ 0.5, 0.25, 0, 1 ] );
 		} );
 
 		it ( "Should give no highlight when the metallic and roughness are in a texture", async function ()

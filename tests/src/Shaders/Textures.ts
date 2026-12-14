@@ -19,7 +19,7 @@ import { PhongEdges } from "../../../lib/src/Shaders/PhongEdges";
 import { PhongShading } from "../../../lib/src/Shaders/PhongShading";
 import { SolidColor } from "../../../lib/src/Shaders/SolidColor";
 import { type ITextureInput, Texture } from "../../../lib/src/Textures/Texture";
-import { toPixel } from "../Helpers/Pixels";
+import { toLinear, toPixel } from "../Helpers/Pixels";
 import type { IVector4 } from "../../../lib/src/Types";
 import {
 	Group,
@@ -158,12 +158,12 @@ export function test ()
 
 		it ( "Should multiply the texture by the material's color and the vertex colors", async function ()
 		{
-			// Linear 0.5 gray, times a material of [ 1, 1, 0.5 ], times vertex
-			// colors of [ 1, 0.5, 1 ].
+			// Linear 0.5 gray, times a material of [ 1, 1, 0.5 ], which is sRGB,
+			// times vertex colors of [ 1, 0.5, 1 ], which are linear.
 			const gray = { width: 1, height: 1, data: new Uint8Array ( [ 188, 188, 188, 255 ] ) };
 			const vertex: IVector4 = [ 1, 0.5, 1, 1 ];
 			const at = await draw ( SolidColor, { image: gray }, ONCE, [ vertex, vertex, vertex, vertex ], [ 1, 1, 0.5, 1 ] );
-			expectPixel ( at ( 0, 0 ), [ toPixel ( 0.5 ), toPixel ( 0.25 ), toPixel ( 0.25 ), 255 ] );
+			expectPixel ( at ( 0, 0 ), [ toPixel ( 0.5 ), toPixel ( 0.25 ), toPixel ( 0.5 * toLinear ( 0.5 ) ), 255 ] );
 		} );
 
 		it ( "Should draw textures with each shader", async function ()
