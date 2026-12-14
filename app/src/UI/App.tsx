@@ -18,9 +18,16 @@ import { Initialize } from "./Initialize";
 import { OpenFileButton } from "./OpenFile";
 import { RenderStats } from "./RenderStats";
 import { Panel } from "./Panel";
-import { useTheme } from "@mui/material";
+import {
+	MenuItem,
+	Radio,
+	Select,
+	SelectChangeEvent,
+	useTheme,
+} from "@mui/material";
 import { useViewerStore } from "../State";
 import { copyScreenshot, saveScreenshot } from "../Tools/Screenshot";
+import { SCENES } from "../Tools/Scenes";
 import { Viewer } from "./Viewer";
 import {
 	useCallback,
@@ -87,6 +94,7 @@ export function App()
 	const { palette } = useTheme();
 	const createViewerState = useViewerStore ( ( store ) => store.createViewerState );
 	const currentViewerId   = useViewerStore ( ( store ) => store.current );
+	const requestScene      = useViewerStore ( ( store ) => store.requestScene );
 	const setCurrentViewer  = useViewerStore ( ( store ) => store.setCurrentViewer );
 	const setViewerState    = useViewerStore ( ( store ) => store.setViewerState );
 	const viewerStates      = useViewerStore ( ( store ) => store.viewers );
@@ -113,7 +121,7 @@ export function App()
 	//
 	// Get the viewer state.
 	//
-	const { boxesVisible, cullBackFaces, edgesVisible, twoSidedLighting } = useMemo ( () =>
+	const { boxesVisible, cullBackFaces, edgesVisible, sceneName, twoSidedLighting } = useMemo ( () =>
 	{
 		const state = ( currentViewerId ? ( viewerStates.get ( currentViewerId ) ) : null );
 		return ( state ?? createViewerState() );
@@ -437,6 +445,15 @@ export function App()
 	] );
 
 	//
+	// Handle a scene being picked from the list.
+	//
+	const handleSceneChange = useCallback ( ( event: SelectChangeEvent ) =>
+	{
+		requestScene ( event.target.value );
+	},
+	[ requestScene ] );
+
+	//
 	// Handle the button that shows and hides the developer controls.
 	//
 	const handleShowDeveloperControls = useCallback ( () =>
@@ -518,6 +535,9 @@ export function App()
 		// If there's no viewer then everybody is disabled.
 		const disabled = !viewer;
 
+		// The scenes in the list. Some are only for developers.
+		const listedScenes = SCENES.filter ( ( scene ) => ( showDeveloperControls || !scene.developer ) );
+
 		return (
 			<Panel
 				style = { {
@@ -537,6 +557,35 @@ export function App()
 					<OpenFileButton
 						disabled = { disabled }
 					/>
+					<Select
+						variant = "standard"
+						disableUnderline = { true }
+						disabled = { disabled }
+						displayEmpty = { true }
+						value = { ( ( sceneName && listedScenes.some ( ( scene ) => ( scene.name === sceneName ) ) ) ? sceneName : "" ) }
+						onChange = { handleSceneChange }
+						renderValue = { () => "Load samples" }
+						sx = { {
+							marginLeft: "38px",
+							fontSize: "14px",
+							color: palette.text.primary,
+						} }
+					>
+						{ listedScenes.map ( ( scene ) =>
+							<MenuItem
+								key = { scene.name }
+								value = { scene.name }
+								sx = { { fontSize: "14px", paddingLeft: "6px" } }
+							>
+								<Radio
+									checked = { scene.name === sceneName }
+									size = "small"
+									sx = { { padding: "0px 6px 0px 0px" } }
+								/>
+								{ scene.name }
+							</MenuItem>
+						) }
+					</Select>
 					{ verticalSpace() }
 					<Button
 						disabled = { disabled }
@@ -698,6 +747,7 @@ export function App()
 		handleCullBackFaces,
 		handleFrustumCulling,
 		handleSaveScreenshot,
+		handleSceneChange,
 		handleShowBoundingBoxes,
 		handleShowDeveloperControls,
 		handleShowGpuInfo,
@@ -712,7 +762,9 @@ export function App()
 		handleViewerRender,
 		handleViewerReset,
 		infoPanel,
+		palette,
 		panelBackground,
+		sceneName,
 		showDeveloperControls,
 		showPanel,
 		twoSidedLighting,
