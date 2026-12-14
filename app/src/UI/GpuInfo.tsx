@@ -14,7 +14,6 @@
 
 import { Button } from "./Button";
 import { Panel } from "./Panel";
-import { useTheme } from "@mui/material";
 import {
 	useCallback,
 	useMemo,
@@ -138,23 +137,12 @@ const makeText = () : string =>
 export function GpuInfo ()
 {
 	// Get the application state.
-	const { palette } = useTheme();
 	const [ copied, setCopied ] = useState ( false );
 
 	//
 	// The text, made when the panel is shown.
 	//
 	const text = useMemo ( makeText, [] );
-
-	//
-	// Get the background color for the panel.
-	//
-	const panelBackground = useMemo ( () =>
-	{
-		// Add alpha to the color.
-		return ( palette.background.paper + "5" );
-	},
-	[ palette ] );
 
 	//
 	// Copy the text, with the browser, to the clipboard.
@@ -175,11 +163,7 @@ export function GpuInfo ()
 
 	// Render the panel.
 	return (
-		<Panel
-			style = { {
-				background: panelBackground,
-			} }
-		>
+		<Panel>
 			<div
 				style = { {
 					display: "flex",

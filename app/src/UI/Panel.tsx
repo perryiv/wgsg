@@ -13,6 +13,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Paper } from "@mui/material";
+import { panelBackground } from "./Theme";
 import {
 	CSSProperties,
 	ReactNode,
@@ -63,6 +64,7 @@ export function Panel ( props: IPanelProps )
 	//
 	return (
 		<Paper
+			sx = { panelBackground }
 			style = { {
 				padding: "4px",
 				...style,

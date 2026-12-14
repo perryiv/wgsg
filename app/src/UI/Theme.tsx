@@ -12,7 +12,11 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-import { createTheme } from "@mui/material/styles";
+import {
+	alpha,
+	createTheme,
+	type Theme,
+} from "@mui/material/styles";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -24,5 +28,23 @@ import { createTheme } from "@mui/material/styles";
 export const theme = createTheme ( {
 	colorSchemes: { // Uses system's default color mode.
 		dark: true,   // This makes dark mode available.
+	},
+} );
+
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//	The see-through background that the panels over the viewer share. It
+//	becomes more opaque while the mouse is over the panel, so that it's
+//	easier to read. This is "sx" and not "style" because a style would
+//	override the hover.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+export const panelBackground = ( theme: Theme ) => ( {
+	backgroundColor: alpha ( theme.palette.background.paper, 0.33 ),
+	transition: "background-color 0.3s",
+	"&:hover": {
+		backgroundColor: alpha ( theme.palette.background.paper, 0.85 ),
 	},
 } );

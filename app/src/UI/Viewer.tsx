@@ -14,6 +14,7 @@
 
 import { getSampleScene, SAMPLE_SCENES } from "../Tools";
 import { OpenFileButton } from "./OpenFile";
+import { panelBackground } from "./Theme";
 import { modelNames, useViewerStore } from "../State";
 import CloseIcon from "@mui/icons-material/Close";
 import {
@@ -21,7 +22,6 @@ import {
 	LinearProgress,
 	Paper,
 	useMediaQuery,
-	useTheme,
 } from "@mui/material";
 import {
 	DragEvent,
@@ -159,7 +159,6 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	const setViewerState    = useViewerStore ( ( store ) => store.setViewerState );
 	const viewerStates      = useViewerStore ( ( store ) => store.viewers );
 	const finePointer = useMediaQuery ( "(pointer: fine)" );
-	const { palette } = useTheme();
 
 	//
 	// Get the viewer, which may be null.
@@ -835,9 +834,8 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		return (
 			<Paper
 				elevation = { 0 }
+				sx = { panelBackground }
 				style = { {
-					// Like the panel on the left.
-					background: ( palette.background.paper + "5" ),
 					position: "absolute",
 					bottom: "20px",
 					left: "50%",
@@ -853,7 +851,9 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 					fontSize: "small",
 					textAlign: "center",
 					opacity: ( visible ? 1 : 0 ),
-					transition: "opacity 1s",
+					// It fades in and out. The background's transition is
+					// repeated here because this replaces the one in "sx".
+					transition: "opacity 1s, background-color 0.3s",
 					pointerEvents: ( visible ? "auto" : "none" ),
 				} }
 			>
@@ -888,7 +888,6 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		);
 	}, [
 		finePointer,
-		palette,
 		viewerId,
 	] );
 
