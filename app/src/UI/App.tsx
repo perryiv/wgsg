@@ -825,7 +825,8 @@ export function App()
 			style = { {
 				height: "100vh",
 				overflow: "hidden",
-				background: "linear-gradient(#DDEEFF,#778899)"
+				// The viewer's background, which changes with the theme.
+				background: `linear-gradient(${palette.viewer.top}, ${palette.viewer.bottom})`,
 			} }
 		>
 			<div
