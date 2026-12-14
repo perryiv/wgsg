@@ -15,14 +15,13 @@
 import { getSampleScene, SAMPLE_SCENES } from "../Tools";
 import { OpenFileButton } from "./OpenFile";
 import { panelBackground } from "./Theme";
-import { modelNames, useViewerStore } from "../State";
+import { modelNames, useViewerPalette, useViewerStore } from "../State";
 import CloseIcon from "@mui/icons-material/Close";
 import {
 	IconButton,
 	LinearProgress,
 	Paper,
 	useMediaQuery,
-	useTheme,
 } from "@mui/material";
 import {
 	DragEvent,
@@ -162,7 +161,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	const setViewerState    = useViewerStore ( ( store ) => store.setViewerState );
 	const viewerStates      = useViewerStore ( ( store ) => store.viewers );
 	const finePointer = useMediaQuery ( "(pointer: fine)" );
-	const { palette } = useTheme();
+	const viewerPalette = useViewerPalette();
 
 	//
 	// Get the viewer, which may be null.
@@ -364,8 +363,8 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	] );
 
 	//
-	// Color the grid for the theme, and again when the theme changes, like
-	// when the computer switches between light and dark.
+	// Color the grid for the viewer palette, and again when it changes, like
+	// when another is picked or the theme switches between light and dark.
 	//
 	useEffect ( () =>
 	{
@@ -383,14 +382,14 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		}
 
 		// Set the color. The grid is made again with it when it updates.
-		grid.data = { color: [ ...ColorTool.fromHex ( palette.viewer.grid ) ] };
+		grid.data = { color: [ ...ColorTool.fromHex ( viewerPalette.grid ) ] };
 		grid.dirty = true;
 
 		// Render so that we see the change.
 		viewer.requestRender();
 	}, [
-		palette.viewer.grid,
 		viewer,
+		viewerPalette.grid,
 	] );
 
 	//

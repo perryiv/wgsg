@@ -26,10 +26,11 @@ import {
 	useColorScheme,
 	useTheme,
 } from "@mui/material";
-import { useViewerStore } from "../State";
+import { useViewerPalette, useViewerStore } from "../State";
 import { copyScreenshot, saveScreenshot } from "../Tools/Screenshot";
 import { SAMPLE_SCENES } from "../Tools/Scenes";
 import { Viewer } from "./Viewer";
+import { ViewerPalettes } from "./ViewerPalettes";
 import {
 	useCallback,
 	useEffect,
@@ -94,6 +95,7 @@ export function App()
 	const [ use16BitIndices, setUse16BitIndices ] = useState ( () => ( PLY.maxVerticesPerGeometry <= PLY_MAX_VERTICES_FOR_16_BIT_INDICES ) );
 	const { palette } = useTheme();
 	const { mode, setMode } = useColorScheme();
+	const viewerPalette = useViewerPalette();
 	const createViewerState = useViewerStore ( ( store ) => store.createViewerState );
 	const currentViewerId   = useViewerStore ( ( store ) => store.current );
 	const requestScene      = useViewerStore ( ( store ) => store.requestScene );
@@ -694,6 +696,7 @@ export function App()
 					>
 						System theme
 					</Button>
+					<ViewerPalettes />
 					{ verticalSpace() }
 					<Button
 						onClick = { handleShowDeveloperControls }
@@ -872,8 +875,9 @@ export function App()
 			style = { {
 				height: "100vh",
 				overflow: "hidden",
-				// The viewer's background, which changes with the theme.
-				background: `linear-gradient(${palette.viewer.top}, ${palette.viewer.bottom})`,
+				// The viewer's background, from the palette picked for the
+				// theme's mode.
+				background: `linear-gradient(${viewerPalette.top}, ${viewerPalette.bottom})`,
 			} }
 		>
 			<div
