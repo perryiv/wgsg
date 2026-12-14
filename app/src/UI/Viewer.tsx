@@ -22,6 +22,7 @@ import {
 	LinearProgress,
 	Paper,
 	useMediaQuery,
+	useTheme,
 } from "@mui/material";
 import {
 	DragEvent,
@@ -35,10 +36,12 @@ import {
 	buildBoundingBoxes,
 	Cancelled,
 	clampNumber,
+	ColorTool,
 	CullFace,
 	Device,
 	getNextId,
 	getReader,
+	Grid,
 	Viewer as InternalViewer,
 	Reader,
 	Node as SceneNode,
@@ -159,6 +162,7 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 	const setViewerState    = useViewerStore ( ( store ) => store.setViewerState );
 	const viewerStates      = useViewerStore ( ( store ) => store.viewers );
 	const finePointer = useMediaQuery ( "(pointer: fine)" );
+	const { palette } = useTheme();
 
 	//
 	// Get the viewer, which may be null.
@@ -356,6 +360,36 @@ export function Viewer ( { viewerId, style, ...rest }: IViewerProps )
 		viewer.requestRender();
 	}, [
 		cullBackFaces,
+		viewer,
+	] );
+
+	//
+	// Color the grid for the theme, and again when the theme changes, like
+	// when the computer switches between light and dark.
+	//
+	useEffect ( () =>
+	{
+		// Handle no viewer.
+		if ( !viewer )
+		{
+			return;
+		}
+
+		// Handle no grid.
+		const grid = viewer.getDecorator ( Grid.getClassName() );
+		if ( !( grid instanceof Grid ) )
+		{
+			return;
+		}
+
+		// Set the color. The grid is made again with it when it updates.
+		grid.data = { color: [ ...ColorTool.fromHex ( palette.viewer.grid ) ] };
+		grid.dirty = true;
+
+		// Render so that we see the change.
+		viewer.requestRender();
+	}, [
+		palette.viewer.grid,
 		viewer,
 	] );
 
