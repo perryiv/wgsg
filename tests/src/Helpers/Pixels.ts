@@ -131,3 +131,18 @@ export function toPixel ( linear: number ) : number
 	const clamped = Math.min ( Math.max ( linear, 0 ), 1 );
 	return Math.round ( ColorTool.linearToSRGB ( clamped ) * 255 );
 }
+
+
+///////////////////////////////////////////////////////////////////////////////
+/**
+ * Get the linear value of an sRGB color value, like a material's, which is
+ * what the shaders light.
+ * @param {number} sRGB - The sRGB value.
+ * @returns {number} The linear value.
+ */
+///////////////////////////////////////////////////////////////////////////////
+
+export function toLinear ( sRGB: number ) : number
+{
+	return ColorTool.sRGBToLinear ( sRGB );
+}

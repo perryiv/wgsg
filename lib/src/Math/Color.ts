@@ -96,7 +96,9 @@ export class Color
 	{
 		if ( "number" === typeof color )
 		{
-			return ( ( color <= 0.0031308 ) ? ( color * 12.92 ) : ( ( 1.055 * Math.pow ( color, ( 1 / 2.4 ) ) ) - 0.055 ) );
+			// This is 1.055 p - 0.055, written so that 1 stays exactly 1.
+			const p = Math.pow ( color, ( 1 / 2.4 ) );
+			return ( ( color <= 0.0031308 ) ? ( color * 12.92 ) : ( p + ( 0.055 * ( p - 1 ) ) ) );
 		}
 		const rgb: IVector3 = [ Color.linearToSRGB ( color[0] ), Color.linearToSRGB ( color[1] ), Color.linearToSRGB ( color[2] ) ];
 		return ( ( 4 === color.length ) ? [ ...rgb, color[3] ] : rgb );

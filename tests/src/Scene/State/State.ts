@@ -12,6 +12,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+import { Color as ColorTool } from "../../../../lib/src/Math/Color";
 import { Device } from "../../../../lib/src/Tools/Device";
 import { expect } from "chai";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
@@ -131,7 +132,7 @@ export function test ()
 			// The next state sets neither, so it gets the defaults.
 			const state2 = FlatShading.makeState();
 			state2.doApply ( { state: state2, shader, projMatrix: matrix } );
-			expect ( shader.diffuse ).to.deep.equal ( [ 0.8, 0.8, 0.8, 1 ] );
+			expect ( shader.diffuse ).to.deep.equal ( ColorTool.sRGBToLinear ( [ 0.8, 0.8, 0.8, 1 ] ) ); // The shader's colors are linear.
 			expect ( shader.twoSidedLight ).to.be.false;
 		} );
 
@@ -154,7 +155,7 @@ export function test ()
 
 			// The default reset function puts it back.
 			defaultResetFunction ( input );
-			expect ( shader.diffuse ).to.deep.equal ( [ 0.8, 0.8, 0.8, 1 ] );
+			expect ( shader.diffuse ).to.deep.equal ( ColorTool.sRGBToLinear ( [ 0.8, 0.8, 0.8, 1 ] ) ); // The shader's colors are linear.
 		} );
 	} );
 };

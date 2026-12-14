@@ -10,7 +10,7 @@
 //
 //	Color attribute class.
 //
-//	A shortcut for the Material attribute's diffuse color, which is linear,
+//	A shortcut for the Material attribute's diffuse color, which is sRGB,
 //	like the material's colors. The other colors
 //	are the defaults. If a state has both, the material is used, and in
 //	developer builds the state warns about it.
@@ -34,6 +34,7 @@ import { vec4 } from "gl-matrix";
 export class Color extends BaseClass
 {
 	#color: IVector4 = [ ...ColorTool.gray ];
+	#linear: IVector4 = ColorTool.sRGBToLinear ( ColorTool.gray );
 
 	/**
 	 * Construct the class.
@@ -46,7 +47,7 @@ export class Color extends BaseClass
 
 		if ( color )
 		{
-			vec4.copy ( this.#color, color );
+			this.color = color;
 		}
 	}
 
@@ -84,6 +85,7 @@ export class Color extends BaseClass
 	public set color ( color: Readonly<IVector4> )
 	{
 		vec4.copy ( this.#color, color );
+		this.#linear = ColorTool.sRGBToLinear ( color );
 	}
 
 	/**
@@ -109,10 +111,10 @@ export class Color extends BaseClass
 			return;
 		}
 
-		// Set the diffuse color, if the shader has one.
+		// Set the diffuse color, if the shader has one. It's linear.
 		if ( "diffuse" in shader )
 		{
-			shader.diffuse = this.color;
+			shader.diffuse = this.#linear;
 		}
 	}
 

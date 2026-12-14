@@ -14,6 +14,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+import { Color as ColorTool } from "../Math/Color";
 import { vec4 } from "gl-matrix";
 import {
 	DEFAULT_AMBIENT,
@@ -38,6 +39,19 @@ export type ILightingInput = IWithMatricesInput;
 
 
 ///////////////////////////////////////////////////////////////////////////////
+//
+//	The shader's colors are linear, because it lights in linear. These are
+//	the default material's colors, which are sRGB, made linear.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+const LINEAR_AMBIENT  = ColorTool.sRGBToLinear ( DEFAULT_AMBIENT );
+const LINEAR_DIFFUSE  = ColorTool.sRGBToLinear ( DEFAULT_DIFFUSE );
+const LINEAR_SPECULAR = ColorTool.sRGBToLinear ( DEFAULT_SPECULAR );
+const LINEAR_EMISSION = ColorTool.sRGBToLinear ( DEFAULT_EMISSION );
+
+
+///////////////////////////////////////////////////////////////////////////////
 /**
  * Base class for shaders that light a material.
  * @abstract
@@ -46,10 +60,10 @@ export type ILightingInput = IWithMatricesInput;
 
 export abstract class Lighting extends BaseClass
 {
-	#ambient: IVector4 = [ ...DEFAULT_AMBIENT ];
-	#diffuse: IVector4 = [ ...DEFAULT_DIFFUSE ];
-	#specular: IVector4 = [ ...DEFAULT_SPECULAR ];
-	#emission: IVector4 = [ ...DEFAULT_EMISSION ];
+	#ambient: IVector4 = [ ...LINEAR_AMBIENT ];
+	#diffuse: IVector4 = [ ...LINEAR_DIFFUSE ];
+	#specular: IVector4 = [ ...LINEAR_SPECULAR ];
+	#emission: IVector4 = [ ...LINEAR_EMISSION ];
 	#shininess = DEFAULT_SHININESS;
 	#alphaCutoff: ( number | null ) = null;
 	#clearcoat = 0;
@@ -100,7 +114,7 @@ export abstract class Lighting extends BaseClass
 	}
 
 	/**
-	 * Set the ambient color.
+	 * Set the ambient color, which is linear.
 	 * @param {IVector4} color - The color.
 	 */
 	public set ambient ( color: Readonly<IVector4> )
@@ -119,7 +133,7 @@ export abstract class Lighting extends BaseClass
 	}
 
 	/**
-	 * Set the diffuse color.
+	 * Set the diffuse color, which is linear.
 	 * @param {IVector4} color - The color.
 	 */
 	public set diffuse ( color: Readonly<IVector4> )
@@ -138,7 +152,7 @@ export abstract class Lighting extends BaseClass
 	}
 
 	/**
-	 * Set the specular color.
+	 * Set the specular color, which is linear.
 	 * @param {IVector4} color - The color.
 	 */
 	public set specular ( color: Readonly<IVector4> )
@@ -157,7 +171,7 @@ export abstract class Lighting extends BaseClass
 	}
 
 	/**
-	 * Set the emission color.
+	 * Set the emission color, which is linear.
 	 * @param {IVector4} color - The color.
 	 */
 	public set emission ( color: Readonly<IVector4> )
@@ -274,10 +288,10 @@ export abstract class Lighting extends BaseClass
 	public override reset () : void
 	{
 		super.reset();
-		this.ambient = DEFAULT_AMBIENT;
-		this.diffuse = DEFAULT_DIFFUSE;
-		this.specular = DEFAULT_SPECULAR;
-		this.emission = DEFAULT_EMISSION;
+		this.ambient = LINEAR_AMBIENT;
+		this.diffuse = LINEAR_DIFFUSE;
+		this.specular = LINEAR_SPECULAR;
+		this.emission = LINEAR_EMISSION;
 		this.shininess = DEFAULT_SHININESS;
 		this.alphaCutoff = null;
 		this.clearcoat = 0;

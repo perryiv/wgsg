@@ -13,6 +13,8 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 import { Cancelled } from "../../../../lib/src/IO";
+import { Color as ColorTool } from "../../../../lib/src/Math/Color";
+import type { IVector4 } from "../../../../lib/src/Types";
 import { expect } from "chai";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
 import { PhongShading } from "../../../../lib/src/Shaders/PhongShading";
@@ -114,13 +116,26 @@ const getMaterial = ( state: State ) : Material =>
 };
 
 /**
- * Get the color of the state, which is its material's diffuse color.
+ * Get the linear value of a material's color. glTF's colors are linear, and
+ * the material's are sRGB, so the reader converted them. This converts them
+ * back, rounded so that they're the same numbers as in the file.
+ * @param {IVector4} color The material's color.
+ * @returns {number[]} The linear color.
+ */
+const toLinear = ( color: Readonly<IVector4> ) : number[] =>
+{
+	return ColorTool.sRGBToLinear ( color ).map ( ( value ) => ( Math.round ( value * 1e9 ) / 1e9 ) );
+};
+
+/**
+ * Get the color of the state, which is its material's diffuse color, as the
+ * linear color in the file.
  * @param {State} state The state.
  * @returns {number[]} The color.
  */
 const getColor = ( state: State ) : number[] =>
 {
-	return [ ...getMaterial ( state ).diffuse ];
+	return toLinear ( getMaterial ( state ).diffuse );
 };
 
 /**
@@ -1150,8 +1165,8 @@ export function test ()
 				const maker = makeTriangle ( { material: 0 } );
 				maker.addMaterial ( { pbrMetallicRoughness: { baseColorFactor: [ 0.25, 0.5, 0.75, 1 ] } } );
 				const material = getMaterial ( ( await readOne ( maker.glb() ) ).state! );
-				expect ( material.ambient ).to.deep.equal ( [ 0.25, 0.5, 0.75, 1 ] );
-				expect ( material.diffuse ).to.deep.equal ( [ 0.25, 0.5, 0.75, 1 ] );
+				expect ( toLinear ( material.ambient ) ).to.deep.equal ( [ 0.25, 0.5, 0.75, 1 ] );
+				expect ( toLinear ( material.diffuse ) ).to.deep.equal ( [ 0.25, 0.5, 0.75, 1 ] );
 				expect ( material.specular ).to.deep.equal ( [ 0, 0, 0, 1 ] );
 				expect ( material.shininess ).to.equal ( 0 );
 
@@ -1169,11 +1184,11 @@ export function test ()
 
 				const maker = makeTriangle ( { material: 0 } );
 				maker.addMaterial ( { emissiveFactor: [ 0.5, 0.25, 0 ] } );
-				expect ( getMaterial ( ( await readOne ( maker.glb() ) ).state! ).emission ).to.deep.equal ( [ 0.5, 0.25, 0, 1 ] );
+				expect ( toLinear ( getMaterial ( ( await readOne ( maker.glb() ) ).state! ).emission ) ).to.deep.equal ( [ 0.5, 0.25, 0, 1 ] );
 
 				const strong = makeTriangle ( { material: 0 } );
 				strong.addMaterial ( { emissiveFactor: [ 0.5, 0.25, 0 ], extensions: { KHR_materials_emissive_strength: { emissiveStrength: 2 } } } );
-				expect ( getMaterial ( ( await readOne ( strong.glb() ) ).state! ).emission ).to.deep.equal ( [ 1, 0.5, 0, 1 ] );
+				expect ( toLinear ( getMaterial ( ( await readOne ( strong.glb() ) ).state! ).emission ) ).to.deep.equal ( [ 1, 0.5, 0, 1 ] );
 			} );
 
 			it ( "Should reject an emissive color of the wrong size, or a negative emissive strength", async function ()

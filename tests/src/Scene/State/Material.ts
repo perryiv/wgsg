@@ -12,6 +12,7 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+import { Color as ColorTool } from "../../../../lib/src/Math/Color";
 import { DEVELOPER_BUILD } from "../../../../lib/src/Tools/Environment";
 import { expect } from "chai";
 import { FlatShading } from "../../../../lib/src/Shaders/FlatShading";
@@ -201,18 +202,19 @@ export function test ()
 
 			const lit = new State ( { shader: FlatShading.instance } );
 			lit.addAttribute ( new Material ( values ) );
+			// The material's colors are sRGB, and the shader's are linear.
 			whileApplied ( lit, () =>
 			{
 				const shader = FlatShading.instance;
-				expect ( shader.ambient ).to.deep.equal ( values.ambient );
-				expect ( shader.diffuse ).to.deep.equal ( values.diffuse );
-				expect ( shader.specular ).to.deep.equal ( values.specular );
-				expect ( shader.emission ).to.deep.equal ( values.emission );
+				expect ( shader.ambient ).to.deep.equal ( ColorTool.sRGBToLinear ( values.ambient ) );
+				expect ( shader.diffuse ).to.deep.equal ( ColorTool.sRGBToLinear ( values.diffuse ) );
+				expect ( shader.specular ).to.deep.equal ( ColorTool.sRGBToLinear ( values.specular ) );
+				expect ( shader.emission ).to.deep.equal ( ColorTool.sRGBToLinear ( values.emission ) );
 				expect ( shader.shininess ).to.equal ( 64 );
 			} );
 
 			// Resetting puts the defaults back.
-			expect ( FlatShading.instance.diffuse ).to.deep.equal ( [ 0.8, 0.8, 0.8, 1 ] );
+			expect ( FlatShading.instance.diffuse ).to.deep.equal ( ColorTool.sRGBToLinear ( [ 0.8, 0.8, 0.8, 1 ] ) );
 			expect ( FlatShading.instance.shininess ).to.equal ( 0 );
 
 			const unlit = new State ( { shader: SolidColor.instance } );
@@ -247,7 +249,7 @@ export function test ()
 			whileApplied ( state, () =>
 			{
 				expect ( FlatShading.instance.diffuse ).to.deep.equal ( RED );
-				expect ( FlatShading.instance.ambient ).to.deep.equal ( [ 0.2, 0.2, 0.2, 1 ] );
+				expect ( FlatShading.instance.ambient ).to.deep.equal ( ColorTool.sRGBToLinear ( [ 0.2, 0.2, 0.2, 1 ] ) );
 			} );
 		} );
 

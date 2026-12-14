@@ -39,7 +39,7 @@ import {
 	makeSquare,
 	pixelAt,
 } from "../Helpers/Squares";
-import { toPixel } from "../Helpers/Pixels";
+import { toLinear, toPixel } from "../Helpers/Pixels";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -52,12 +52,13 @@ const BLUE: IVector4 = [ 0, 0, 1, 1 ];
 const RED: IVector4 = [ 1, 0, 0, 1 ];
 const GREEN: IVector4 = [ 0, 1, 0, 1 ];
 
-// The material's diffuse color and the vertices' color, and as pixels, the
-// material's color alone and times the vertex color.
+// The material's diffuse color, which is sRGB, and the vertices' color,
+// which is linear, and as pixels, the material's color alone and times the
+// vertex color.
 const MATERIAL: IVector4 = [ 0.5, 1, 1, 1 ];
 const VERTEX: IVector4 = [ 1, 0.5, 0, 1 ];
-const MATERIAL_PIXEL = [ toPixel ( 0.5 ), 255, 255, 255 ];
-const BOTH_PIXEL = [ toPixel ( 0.5 ), toPixel ( 0.5 ), 0, 255 ];
+const MATERIAL_PIXEL = [ toPixel ( toLinear ( 0.5 ) ), 255, 255, 255 ];
+const BOTH_PIXEL = [ toPixel ( toLinear ( 0.5 ) ), toPixel ( 0.5 ), 0, 255 ];
 const BLACK: IVector4 = [ 0, 0, 0, 1 ];
 const WHITE: IVector4 = [ 1, 1, 1, 1 ];
 
@@ -193,12 +194,15 @@ export function test ()
 
 			// Each box has eight corners: the two squares, then the inner group,
 			// which has no state and is gray, and then the outer group. The
-			// lines are opaque.
+			// lines are opaque. The states' colors are sRGB, and the vertex
+			// colors are linear.
 			const colors = Array.from ( boxes.colors!.values! );
 			expect ( colors.length ).to.equal ( 4 * 8 * 4 );
 			expect ( colors.slice ( 0, 4 ) ).to.deep.equal ( [ 1, 0, 0, 1 ] );
 			expect ( colors.slice ( 32, 36 ) ).to.deep.equal ( [ 0, 1, 0, 1 ] );
-			expect ( colors.slice ( 64, 68 ) ).to.deep.equal ( [ 0.5, 0.5, 0.5, 1 ] );
+			const gray = toLinear ( 0.5 );
+			colors.slice ( 64, 67 ).forEach ( ( value ) => { expect ( value ).to.be.closeTo ( gray, 1e-6 ); } );
+			expect ( colors[67] ).to.equal ( 1 );
 			expect ( colors.slice ( 96, 100 ) ).to.deep.equal ( [ 0, 0, 1, 1 ] );
 
 			// The state is white, so the vertex colors are drawn as they are.
@@ -217,7 +221,8 @@ export function test ()
 			const shapes = Array.from ( buildBoundingBoxes ( scene, { shapeColor: GREEN } ).colors!.values! );
 			expect ( shapes.slice ( 0, 4 ) ).to.deep.equal ( [ 0, 1, 0, 1 ] );
 			expect ( shapes.slice ( 32, 36 ) ).to.deep.equal ( [ 0, 0, 1, 1 ] );
-			expect ( shapes.slice ( 64, 68 ) ).to.deep.equal ( [ 0.5, 0.5, 0.5, 1 ] );
+			shapes.slice ( 64, 67 ).forEach ( ( value ) => { expect ( value ).to.be.closeTo ( toLinear ( 0.5 ), 1e-6 ); } );
+			expect ( shapes[67] ).to.equal ( 1 );
 
 			const groups = Array.from ( buildBoundingBoxes ( scene, { groupColor: GREEN } ).colors!.values! );
 			expect ( groups.slice ( 0, 4 ) ).to.deep.equal ( [ 1, 0, 0, 1 ] );

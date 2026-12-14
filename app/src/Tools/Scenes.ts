@@ -10,12 +10,16 @@
 //
 //	Scenes made in code, so the demo has something to show without a file.
 //
+//	The colors here are written in sRGB, like colors in CSS. Vertex colors
+//	are linear, so they're converted when they go in the arrays.
+//
 ///////////////////////////////////////////////////////////////////////////////
 
 import { buildSceneSpheres } from "./Functions";
 import {
 	Arrays,
 	ColorAttribute,
+	ColorTool,
 	FlatShading,
 	Geometry,
 	Indexed,
@@ -132,7 +136,7 @@ export const buildSceneTrigSurface = () : Node =>
 	for ( let k = 0; k < numPoints; ++k )
 	{
 		const y = points[ ( k * 3 ) + 1 ];
-		const [ r, g, b ] = getMapColor ( ( y - minY ) / ( maxY - minY ) );
+		const [ r, g, b ] = ColorTool.sRGBToLinear ( getMapColor ( ( y - minY ) / ( maxY - minY ) ) );
 		colors[ ( k * 4 )     ] = r;
 		colors[ ( k * 4 ) + 1 ] = g;
 		colors[ ( k * 4 ) + 2 ] = b;
@@ -231,6 +235,7 @@ export const buildSceneMengerSponge = ( level = 3 ) : Node =>
 		const r = ( 0.35 + ( 0.6 * ( cell[0] / n ) ) );
 		const g = ( 0.35 + ( 0.6 * ( cell[1] / n ) ) );
 		const b = ( 0.35 + ( 0.6 * ( cell[2] / n ) ) );
+		const linear = ColorTool.sRGBToLinear ( [ r, g, b ] );
 
 		const first = ( points.length / 3 );
 		for ( const [ cu, cv ] of corners )
@@ -240,7 +245,7 @@ export const buildSceneMengerSponge = ( level = 3 ) : Node =>
 			p[u] += cu;
 			p[v] += cv;
 			points.push ( ( p[0] * size ) - 0.5, ( p[1] * size ) - 0.5, ( p[2] * size ) - 0.5 );
-			colors.push ( r, g, b, 1 );
+			colors.push ( linear[0], linear[1], linear[2], 1 );
 		}
 		indices.push ( first, first + 1, first + 2, first, first + 2, first + 3 );
 	};
@@ -337,9 +342,10 @@ class Mesh
 	// Add a point, and return its index.
 	addPoint ( p: IVector3, n: IVector3, c: IVector3 ) : number
 	{
+		const linear = ColorTool.sRGBToLinear ( c );
 		this.points.push ( p[0], p[1], p[2] );
 		this.normals.push ( n[0], n[1], n[2] );
-		this.colors.push ( c[0], c[1], c[2], 1 );
+		this.colors.push ( linear[0], linear[1], linear[2], 1 );
 		return ( ( this.points.length / 3 ) - 1 );
 	}
 
@@ -478,6 +484,7 @@ export const buildSceneSierpinskiPyramid = ( level = 6 ) : Node =>
 			0.30 + ( 0.6 * ( ( center[1] / h ) + 0.25 ) ),
 			0.45 + ( 0.5 * ( center[2] + 0.3 ) ),
 		];
+		const linear = ColorTool.sRGBToLinear ( color );
 		for ( const [ a, b, d, opposite ] of [ [ 0, 1, 2, 3 ], [ 0, 2, 3, 1 ], [ 0, 3, 1, 2 ], [ 1, 3, 2, 0 ] ] )
 		{
 			let face = [ c[a], c[b], c[d] ];
@@ -489,7 +496,7 @@ export const buildSceneSierpinskiPyramid = ( level = 6 ) : Node =>
 			for ( const p of face )
 			{
 				points.push ( p[0], p[1], p[2] );
-				colors.push ( color[0], color[1], color[2], 1 );
+				colors.push ( linear[0], linear[1], linear[2], 1 );
 			}
 		}
 	};
@@ -654,7 +661,7 @@ export const buildSceneLorenzAttractor = () : Node =>
 		points[ ( i * 3 ) + 1 ] = ( ( z - 25 ) / 20 );
 		points[ ( i * 3 ) + 2 ] = ( y / 20 );
 
-		const [ r, g, b ] = getMapColor ( i / ( numPoints - 1 ) );
+		const [ r, g, b ] = ColorTool.sRGBToLinear ( getMapColor ( i / ( numPoints - 1 ) ) );
 		colors[ ( i * 4 )     ] = r;
 		colors[ ( i * 4 ) + 1 ] = g;
 		colors[ ( i * 4 ) + 2 ] = b;

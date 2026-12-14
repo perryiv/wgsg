@@ -32,7 +32,7 @@ import {
 	makeSquare,
 	pixelAt,
 } from "../Helpers/Squares";
-import { toPixel } from "../Helpers/Pixels";
+import { toLinear, toPixel } from "../Helpers/Pixels";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -52,7 +52,8 @@ const TILTED: IVector3 = [ Math.SQRT1_2, 0, Math.SQRT1_2 ];
 
 // As pixels: the ambient light (0.1) on white, half, the light on a surface
 // at 45 degrees (0.707), and a highlight with a shininess of 10 there
-// (0.707 ^ 10). The colors are linear, and the pixels are sRGB.
+// (0.707 ^ 10). The lights are linear. The material's colors are sRGB, so
+// they're made linear (toLinear) before they're lit, and the pixels are sRGB.
 const A = toPixel ( 0.1 );
 const H = toPixel ( 0.5 );
 const T = toPixel ( Math.SQRT1_2 );
@@ -105,7 +106,7 @@ export function test ()
 		{
 			for ( const shader of [ PhongShading, PhongEdges ] )
 			{
-				expectPixel ( await drawMaterial ( shader, { diffuse: [ 1, 0.5, 0, 1 ] } ), [ 255, toPixel ( 0.5 ), 0, 255 ] );
+				expectPixel ( await drawMaterial ( shader, { diffuse: [ 1, 0.5, 0, 1 ] } ), [ 255, toPixel ( toLinear ( 0.5 ) ), 0, 255 ] );
 				expectPixel ( await drawMaterial ( shader, { diffuse: WHITE }, TILTED ), [ T, T, T, 255 ] );
 				expectPixel ( await drawMaterial ( shader, { diffuse: WHITE }, AWAY ), [ 0, 0, 0, 255 ] );
 			}
@@ -123,7 +124,7 @@ export function test ()
 		{
 			for ( const shader of [ PhongShading, PhongEdges ] )
 			{
-				expectPixel ( await drawMaterial ( shader, { emission: [ 0, 0.5, 0, 1 ] }, AWAY ), [ 0, toPixel ( 0.5 ), 0, 255 ] );
+				expectPixel ( await drawMaterial ( shader, { emission: [ 0, 0.5, 0, 1 ] }, AWAY ), [ 0, toPixel ( toLinear ( 0.5 ) ), 0, 255 ] );
 			}
 		} );
 
@@ -180,27 +181,28 @@ export function test ()
 
 				// It adds to the material's own highlight, in white.
 				expectPixel ( await drawMaterial ( shader, { clearcoat: 1, specular: [ 0.3, 0, 0, 1 ], shininess: 50 } ),
-					[ toPixel ( 0.3 + 0.68 ), C, C, 255 ] );
+					[ toPixel ( toLinear ( 0.3 ) + 0.68 ), C, C, 255 ] );
 			}
 		} );
 
 		it ( "Should add the colors together and keep them in range", async function ()
 		{
-			const values = { diffuse: [ 0.6, 0.6, 0, 1 ] as IVector4, emission: [ 0.6, 0, 0, 1 ] as IVector4 };
-			expectPixel ( await drawMaterial ( PhongShading, values ), [ 255, toPixel ( 0.6 ), 0, 255 ] );
+			// Red is 0.8 + 0.8, which is more than 1 in linear too.
+			const values = { diffuse: [ 0.8, 0.8, 0, 1 ] as IVector4, emission: [ 0.8, 0, 0, 1 ] as IVector4 };
+			expectPixel ( await drawMaterial ( PhongShading, values ), [ 255, toPixel ( toLinear ( 0.8 ) ), 0, 255 ] );
 		} );
 
 		it ( "Should light flat shading the same way", async function ()
 		{
 			// Flat shading ignores the normals, and the square faces the camera.
-			expectPixel ( await drawMaterial ( FlatShading, { diffuse: [ 1, 0.5, 0, 1 ] } ), [ 255, toPixel ( 0.5 ), 0, 255 ] );
-			expectPixel ( await drawMaterial ( FlatShading, { emission: [ 0, 0.5, 0, 1 ], ambient: WHITE } ), [ A, toPixel ( 0.6 ), A, 255 ] );
+			expectPixel ( await drawMaterial ( FlatShading, { diffuse: [ 1, 0.5, 0, 1 ] } ), [ 255, toPixel ( toLinear ( 0.5 ) ), 0, 255 ] );
+			expectPixel ( await drawMaterial ( FlatShading, { emission: [ 0, 0.5, 0, 1 ], ambient: WHITE } ), [ A, toPixel ( toLinear ( 0.5 ) + 0.1 ), A, 255 ] );
 		} );
 
 		it ( "Should draw the diffuse color without lighting with the solid color shader", async function ()
 		{
 			const values = { diffuse: [ 1, 0.5, 0, 1 ] as IVector4, ambient: WHITE, emission: WHITE, specular: WHITE };
-			expectPixel ( await drawMaterial ( SolidColor, values, AWAY ), [ 255, toPixel ( 0.5 ), 0, 255 ] );
+			expectPixel ( await drawMaterial ( SolidColor, values, AWAY ), [ 255, toPixel ( toLinear ( 0.5 ) ), 0, 255 ] );
 		} );
 	} );
 };
