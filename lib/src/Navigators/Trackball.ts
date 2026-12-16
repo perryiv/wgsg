@@ -642,14 +642,8 @@ export class Trackball extends BaseClass
 			return null;
 		}
 
-		// The sphere touches this line, so the radius is the shortest distance
-		// from the center to the line. The cross product with the line's unit
-		// direction has that length.
-		const toCenter: IVector3 = [ 0, 0, 0 ];
-		vec3.subtract ( toCenter, center, line.start );
-		const cross: IVector3 = [ 0, 0, 0 ];
-		vec3.cross ( cross, toCenter, line.unitDirection );
-		const radius = vec3.length ( cross );
+		// The sphere touches this line.
+		const radius = line.distance ( center );
 
 		// Handle no size, like when the distance is zero.
 		if ( ( false === isFiniteNumber ( radius ) ) || ( radius <= 0 ) )

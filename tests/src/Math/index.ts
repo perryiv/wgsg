@@ -17,6 +17,7 @@ import { test as testBox } from "./Box";
 import { test as testColor } from "./Color";
 import { test as testConstants } from "./Constants";
 import { test as testFrustum } from "./Frustum";
+import { test as testLine } from "./Line";
 import { test as testPlane } from "./Plane";
 import { test as testSphere } from "./Sphere";
 import { test as testValidate } from "./Validate";
@@ -27,6 +28,7 @@ describe ( "Math", function ()
 	testBox();
 	testColor();
 	testConstants();
+	testLine();
 	testPlane();
 	testFrustum();
 	testSphere();
