@@ -905,10 +905,7 @@ export class Trackball extends BaseClass
 		axis = normalizeVec3 ( axis );
 
 		// The angle between the two vectors.
-		let angle = vec3.angle ( v0, v1 );
-
-		// Multiply by the scale.
-		angle *= scale;
+		const angle = vec3.angle ( v0, v1 );
 
 		// Handle invalid angles.
 		if ( false === isFiniteNumber ( angle ) )

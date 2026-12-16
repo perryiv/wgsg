@@ -20,8 +20,16 @@ import { expect } from "chai";
 import { makeSurfaceInput } from "../Helpers/Page";
 import { Grid } from "../../../lib/src/Decorators";
 import { SphereNode } from "../../../lib/src/Scene/Nodes";
+import { Trackball } from "../../../lib/src/Navigators/Trackball";
 import { Viewer } from "../../../lib/src/Viewers/Viewer";
-import type { IEvent, IEventType, IMatrix44, IMouseDistanceEvent } from "../../../lib/src/Types";
+import type {
+	IEvent,
+	IEventType,
+	IMatrix44,
+	IMouseDistanceEvent,
+	IRotationMode,
+	ITrackballState,
+} from "../../../lib/src/Types";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -517,6 +525,33 @@ export function test ()
 				const before = viewMatrixOf ( v );
 				drag ( v, 0 );
 				expect ( viewMatrixOf ( v ) ).to.not.deep.equal ( before );
+			} );
+
+			it ( "Should multiply the angle by the scale once, in both rotation modes", function ()
+			{
+				const modes: IRotationMode[] = [ "track_ball", "turn_table" ];
+				for ( const mode of modes )
+				{
+					// Return the angle, in radians, from the same drag at this scale.
+					const getAngle = ( scale: number ) : number =>
+					{
+						const viewer = makeViewer ( { noMouseEvents: true, noKeyboardEvents: true } );
+						const navBase = ( viewer.navBase as Trackball );
+						navBase.mode = mode;
+						viewer.mousePrevious = [ 100, 100 ];
+						viewer.mouseCurrent = [ 140, 100 ];
+						const event = viewer.makeEvent ( "mouse_drag", mouse ( "mousemove", { x: 140, y: 100, buttons: 1 } ) );
+						navBase.mouseRotate ( { event, scale } );
+						const { rotation } = ( navBase.getInternalState() as ITrackballState );
+						viewer.destroy();
+						const [ x, y, z, w ] = rotation;
+						return ( 2 * Math.atan2 ( Math.hypot ( x, y, z ), w ) );
+					};
+
+					const full = getAngle ( 1 );
+					expect ( full, mode ).to.be.greaterThan ( 0.01 );
+					expect ( getAngle ( 0.1 ), mode ).to.be.closeTo ( full * 0.1, 1e-6 );
+				}
 			} );
 
 			it ( "Should move when dragging with the right button", function ()
