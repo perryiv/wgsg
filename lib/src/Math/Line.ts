@@ -234,6 +234,31 @@ export class Line
 	}
 
 	/**
+	 * Get the shortest distance from the point to the line. The line goes on
+	 * forever in both directions; it doesn't stop at the start and end points.
+	 * If those are the same then this is the distance to that point.
+	 * @param {IVector3} point - The point.
+	 * @returns {number} - The distance, which is never negative.
+	 */
+	public distance ( point: Readonly<IVector3> ): number
+	{
+		// Handle no direction.
+		if ( !this.valid )
+		{
+			return vec3.distance ( point, this.start );
+		}
+
+		// The cross product's length is the length of the vector to the point
+		// times the sine of the angle between it and the line, which is the
+		// side of the right triangle that goes from the point to the line.
+		const toPoint: IVector3 = [ 0, 0, 0 ];
+		vec3.subtract ( toPoint, point, this.start );
+		const cross: IVector3 = [ 0, 0, 0 ];
+		vec3.cross ( cross, toPoint, this.unitDirection );
+		return vec3.length ( cross );
+	}
+
+	/**
 	 * See if the two lines are equal.
 	 * @param {Line} a - First line.
 	 * @param {Line} b - Second line.
