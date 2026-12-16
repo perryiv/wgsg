@@ -21,7 +21,6 @@ import {
 } from "../Projections";
 import {
 	clampNumber,
-	type ILineSphereIntersection,
 	intersectLinePlane,
 	intersectLineSphere,
 	isFiniteNumber,
@@ -42,6 +41,7 @@ import {
 	IVector2,
 	IVector3,
 	IVector4,
+	IViewer,
 } from "../Types";
 import {
 	mat4,
@@ -617,13 +617,48 @@ export class Trackball extends BaseClass
 	}
 
 	/**
-	 * Make the trackball sphere.
-	 * @param {number} [radius] - The sphere radius.
-	 * @returns {Sphere} The trackball sphere.
+	 * Make the trackball sphere, in the camera's space. Its center is the
+	 * center of rotation. Think of the view-volume as a vase with its pointed
+	 * end down, and the sphere as a ball that falls into it. The ball rests
+	 * against the two sides that are farther apart, so the eye-point is never
+	 * inside it, and lines near the corners of the viewer always miss it.
+	 * It's made from the viewer's current size and projection, so it's always
+	 * up to date.
+	 * @param {IViewer} viewer - The viewer.
+	 * @returns {Sphere | null} The trackball sphere, or null if there isn't one.
 	 */
-	public makeSphere ( radius: ( number | undefined ) = 1 ) : Sphere
+	public makeSphere ( viewer: IViewer ) : ( Sphere | null )
 	{
-		return new Sphere ( [ 0, 0, -2 ], radius );
+		const { width, height } = viewer.viewport;
+		const center: IVector3 = [ 0, 0, -this.distance ];
+
+		// Get the line under the middle of an edge, on the longer side.
+		const screenPoint: IVector2 = ( ( width > height ) ? [ width, height / 2 ] : [ width / 2, 0 ] );
+		const line = viewer.makeLine ( { screenPoint, viewMatrix: [ ...IDENTITY_MATRIX ] } );
+
+		// Handle invalid line.
+		if ( !line?.valid )
+		{
+			return null;
+		}
+
+		// The sphere touches this line, so the radius is the shortest distance
+		// from the center to the line. The cross product with the line's unit
+		// direction has that length.
+		const toCenter: IVector3 = [ 0, 0, 0 ];
+		vec3.subtract ( toCenter, center, line.start );
+		const cross: IVector3 = [ 0, 0, 0 ];
+		vec3.cross ( cross, toCenter, line.unitDirection );
+		const radius = vec3.length ( cross );
+
+		// Handle no size, like when the distance is zero.
+		if ( ( false === isFiniteNumber ( radius ) ) || ( radius <= 0 ) )
+		{
+			return null;
+		}
+
+		// Return the sphere.
+		return new Sphere ( center, radius );
 	}
 
 	/**
@@ -835,49 +870,29 @@ export class Trackball extends BaseClass
 		cl.normalize();
 		pl.normalize();
 
-		// Initialize these up here.
-		let ci: ILineSphereIntersection = {};
-		let pi: ILineSphereIntersection = {};
-		const numSteps = 10;
-		const minRadius = 1.0;
-		let sphere = this.makeSphere ( minRadius );
-		let numIntersections = 0;
+		// Get the trackball sphere.
+		const sphere = this.makeSphere ( viewer );
 
-		// Grow the sphere until we intersect it. We do this because
-		// it's a better interaction when intersecting a smaller sphere.
-		for ( let i = 1; i < numSteps; ++i )
+		// Handle no sphere.
+		if ( !sphere )
 		{
-			// Intersect the lines with the trackball sphere.
-			ci = intersectLineSphere ( { line: cl, sphere } );
-			pi = intersectLineSphere ( { line: pl, sphere } );
-
-			// If we have four intersections then we're done.
-			numIntersections = 0;
-			numIntersections += ( isFiniteNumber ( ci.u1 ) ? 1 : 0 );
-			numIntersections += ( isFiniteNumber ( ci.u2 ) ? 1 : 0 );
-			numIntersections += ( isFiniteNumber ( pi.u1 ) ? 1 : 0 );
-			numIntersections += ( isFiniteNumber ( pi.u2 ) ? 1 : 0 );
-
-			// If we have two intersections for each line then we're done.
-			// We ignore zero or one (tangent) intersections.
-			if ( 4 === numIntersections )
-			{
-				// console.log ( "Intersecting the trackball sphere took " + i + " steps." );
-				break;
-			}
-
-			// We want a number that varies from 1.0 to 2.0;
-			const radius = ( minRadius + ( i / ( numSteps - 1 ) ) );
-
-			// Make the trackball sphere again, but larger.
-			sphere = this.makeSphere ( radius );
+			return null;
 		}
 
-		// Handle no intersections.
-		// By the time we get to here this should not happen.
-		if ( numIntersections !== 4 )
+		// Intersect the lines with the trackball sphere.
+		// The tolerance is for the squared radius, so it has to change with it.
+		// Otherwise, the lines always miss when the model is very small.
+		const tolerance = 1e-6 * sphere.radius * sphere.radius;
+		const ci = intersectLineSphere ( { line: cl, sphere, tolerance } );
+		const pi = intersectLineSphere ( { line: pl, sphere, tolerance } );
+
+		// Handle a line that misses the sphere, which can happen near the
+		// corners of the viewer. We ignore one (tangent) intersection too.
+		if (
+			( !isFiniteNumber ( ci.u1 ) ) || ( !isFiniteNumber ( ci.u2 ) ) ||
+			( !isFiniteNumber ( pi.u1 ) ) || ( !isFiniteNumber ( pi.u2 ) )
+		)
 		{
-			console.warn ( "No intersections with the trackball sphere" );
 			return null;
 		}
 

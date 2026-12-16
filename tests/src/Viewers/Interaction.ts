@@ -19,8 +19,11 @@ import { Device } from "../../../lib/src/Tools/Device";
 import { expect } from "chai";
 import { makeSurfaceInput } from "../Helpers/Page";
 import { Grid } from "../../../lib/src/Decorators";
+import { IDENTITY_MATRIX } from "../../../lib/src/Math/Constants";
+import { intersectLineSphere, Sphere } from "../../../lib/src/Math";
 import { SphereNode } from "../../../lib/src/Scene/Nodes";
 import { Trackball } from "../../../lib/src/Navigators/Trackball";
+import { mat4, vec3 } from "gl-matrix";
 import { Viewer } from "../../../lib/src/Viewers/Viewer";
 import type {
 	IEvent,
@@ -29,6 +32,8 @@ import type {
 	IMouseDistanceEvent,
 	IRotationMode,
 	ITrackballState,
+	IVector2,
+	IVector3,
 } from "../../../lib/src/Types";
 
 
@@ -525,6 +530,110 @@ export function test ()
 				const before = viewMatrixOf ( v );
 				drag ( v, 0 );
 				expect ( viewMatrixOf ( v ) ).to.not.deep.equal ( before );
+			} );
+
+			it ( "Should keep the same point of the trackball sphere under the mouse", function ()
+			{
+				// Wide, tall, and square viewers.
+				const sizes = [ [ 320, 200 ], [ 200, 320 ], [ 200, 200 ] ];
+				for ( const [ width, height ] of sizes )
+				{
+					const message = `${width} x ${height}`;
+					const v = makeViewer ( { noMouseEvents: true, noKeyboardEvents: true } );
+					v.resize ( width, height );
+					const navBase = ( v.navBase as Trackball );
+
+					// Return the point on the sphere that's under this mouse point,
+					// in the model's space, so that it turns with the trackball.
+					const getPoint = ( screenPoint: IVector2 ) : IVector3 =>
+					{
+						const { center, radius } = navBase.makeSphere ( v )!;
+						const line = v.makeLine ( { screenPoint, viewMatrix: [ ...IDENTITY_MATRIX ] } )!;
+						const { u1, u2 } = intersectLineSphere ( { line, sphere: new Sphere ( center, radius ) } );
+						const point = line.getPoint ( Math.min ( u1!, u2! ) );
+						const inverse = mat4.invert ( mat4.create(), navBase.viewMatrix )!;
+						vec3.transformMat4 ( point, point, inverse );
+						return point;
+					};
+
+					// Drag along a path that turns a corner.
+					const path: IVector2[] = [ [ 100, 100 ], [ 120, 95 ], [ 150, 110 ], [ 140, 150 ], [ 90, 140 ] ];
+					const start = getPoint ( path[0] );
+					for ( let i = 1; i < path.length; ++i )
+					{
+						v.mousePrevious = path[i - 1];
+						v.mouseCurrent = path[i];
+						const [ x, y ] = path[i];
+						const event = v.makeEvent ( "mouse_drag", mouse ( "mousemove", { x, y, buttons: 1 } ) );
+						expect ( navBase.mouseRotate ( { event, scale: 1 } ), message ).to.not.equal ( null );
+						expect ( vec3.distance ( getPoint ( path[i] ), start ), message ).to.be.lessThan ( 1e-6 );
+					}
+					v.destroy();
+				}
+			} );
+
+			it ( "Should make the trackball sphere touch the view-volume's sides that are farther apart", function ()
+			{
+				const v = viewer = makeViewer ( { noMouseEvents: true, noKeyboardEvents: true } );
+				const navBase = ( v.navBase as Trackball );
+				const { distance } = navBase;
+
+				// With a 45 degree field of view, this is the slope of the top.
+				const slope = Math.tan ( Math.PI / 8 );
+
+				// The last one is so wide that the sphere would have the eye-point
+				// inside it if it was as wide as the view-volume at its center.
+				const sizes = [ [ 200, 200, slope ], [ 400, 200, 2 * slope ], [ 200, 400, slope ], [ 800, 200, 4 * slope ] ];
+				for ( const [ width, height, side ] of sizes )
+				{
+					const message = `${width} x ${height}`;
+					v.resize ( width, height );
+					const { center, radius } = navBase.makeSphere ( v )!;
+					expect ( center[2], message ).to.be.closeTo ( -distance, 1e-9 );
+					expect ( radius, message ).to.be.closeTo ( distance * Math.sin ( Math.atan ( side ) ), 1e-6 );
+					expect ( radius, message ).to.be.lessThan ( distance );
+				}
+			} );
+
+			it ( "Should not rotate when the mouse is in a corner, off the trackball sphere", function ()
+			{
+				const v = viewer = makeViewer ( { noMouseEvents: true, noKeyboardEvents: true } );
+				for ( const [ width, height ] of [ [ 200, 200 ], [ 400, 200 ], [ 200, 400 ] ] )
+				{
+					v.resize ( width, height );
+					v.mousePrevious = [ 2, 2 ];
+					v.mouseCurrent = [ 6, 2 ];
+					const event = v.makeEvent ( "mouse_drag", mouse ( "mousemove", { x: 6, y: 2, buttons: 1 } ) );
+					expect ( v.navBase.mouseRotate ( { event, scale: 1 } ), `${width} x ${height}` ).to.equal ( null );
+				}
+			} );
+
+			it ( "Should rotate the same amount for models of any size", function ()
+			{
+				// Return the rotation from the same drag for a model of this size.
+				const getRotation = ( radius: number ) : number[] =>
+				{
+					const v = makeViewer ( { noMouseEvents: true, noKeyboardEvents: true } );
+					v.modelScene = new SphereNode ( { center: [ 0, 0, 0 ], radius } );
+					v.viewAll ( { animate: false } );
+					v.mousePrevious = [ 100, 100 ];
+					v.mouseCurrent = [ 140, 120 ];
+					const event = v.makeEvent ( "mouse_drag", mouse ( "mousemove", { x: 140, y: 120, buttons: 1 } ) );
+					expect ( v.navBase.mouseRotate ( { event, scale: 1 } ), `radius ${radius}` ).to.not.equal ( null );
+					const { rotation } = ( v.navBase.getInternalState() as ITrackballState );
+					v.destroy();
+					return [ ...rotation ];
+				};
+
+				const expected = getRotation ( 1 );
+				for ( const radius of [ 1e-4, 1e4 ] )
+				{
+					const actual = getRotation ( radius );
+					for ( let i = 0; i < 4; ++i )
+					{
+						expect ( actual[i], `radius ${radius}` ).to.be.closeTo ( expected[i], 1e-6 );
+					}
+				}
 			} );
 
 			it ( "Should multiply the angle by the scale once, in both rotation modes", function ()
