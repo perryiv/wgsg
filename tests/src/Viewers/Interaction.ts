@@ -132,15 +132,21 @@ const listenToAll = ( viewer: Viewer ) : IReceived[] =>
  * @param {number} [input.buttons] - The buttons that are down, as bits.
  * @param {number[]} [input.client] - The point in the window, if it's not
  * the same as the offset, like when the canvas isn't at the window's corner.
+ * @param {number} [input.time] - When it happened, in milliseconds. The
+ * default is now.
  * @returns {MouseEvent} The event.
  */
-const mouse = ( type: string, input: { x: number, y: number, button?: number, buttons?: number, client?: [ number, number ] } ) : MouseEvent =>
+const mouse = ( type: string, input: { x: number, y: number, button?: number, buttons?: number, client?: [ number, number ], time?: number } ) : MouseEvent =>
 {
-	const { x, y, button = 0, buttons = 0, client = [ x, y ] } = input;
+	const { x, y, button = 0, buttons = 0, client = [ x, y ], time } = input;
 	const [ clientX, clientY ] = client;
 	const event = new MouseEvent ( type, { button, buttons, clientX, clientY, cancelable: true } );
 	Object.defineProperty ( event, "offsetX", { value: x } );
 	Object.defineProperty ( event, "offsetY", { value: y } );
+	if ( undefined !== time )
+	{
+		Object.defineProperty ( event, "timeStamp", { value: time } );
+	}
 	return event;
 };
 
@@ -343,6 +349,38 @@ export function test ()
 				v.mouseMove ( mouse ( "mousemove", { x: 101, y: 100 } ) );
 
 				expect ( typesOf ( received ) ).to.deep.equal ( [ "mouse_move", "mouse_move" ] );
+			} );
+
+			it ( "Should know when the last mouse move happened, and how long it took", function ()
+			{
+				const v = viewer = makeViewer();
+
+				// Nothing happened yet.
+				expect ( v.mouseMoveTime ).to.be.null;
+				expect ( v.mouseMoveDuration ).to.be.null;
+
+				// The first move is timed from when the button was pressed.
+				v.mouseDown ( mouse ( "mousedown", { x: 100, y: 100, buttons: 1, time: 1000 } ) );
+				expect ( v.mouseMoveTime ).to.equal ( 1000 );
+				v.mouseMove ( mouse ( "mousemove", { x: 110, y: 100, buttons: 1, time: 1016 } ) );
+				expect ( v.mouseMoveTime ).to.equal ( 1016 );
+				expect ( v.mouseMoveDuration ).to.equal ( 16 );
+
+				// The next one is timed from the move before it.
+				v.mouseMove ( mouse ( "mousemove", { x: 112, y: 100, buttons: 1, time: 1066 } ) );
+				expect ( v.mouseMoveTime ).to.equal ( 1066 );
+				expect ( v.mouseMoveDuration ).to.equal ( 50 );
+
+				// Letting go is not a move.
+				v.mouseUp ( mouse ( "mouseup", { x: 112, y: 100, time: 1200 } ) );
+				expect ( v.mouseMoveTime ).to.equal ( 1066 );
+				expect ( v.mouseMoveDuration ).to.equal ( 50 );
+
+				// The time away from the canvas doesn't count.
+				v.mouseOut ( mouse ( "mouseleave", { x: 0, y: 100, time: 2000 } ) );
+				v.mouseIn ( mouse ( "mouseenter", { x: 0, y: 100, time: 5000 } ) );
+				v.mouseMove ( mouse ( "mousemove", { x: 5, y: 100, time: 5010 } ) );
+				expect ( v.mouseMoveDuration ).to.equal ( 10 );
 			} );
 
 			it ( "Should send no mouse_distance when there was no earlier mouse point", function ()

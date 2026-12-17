@@ -40,6 +40,7 @@ import type {
 	IInputToCommandNameMap,
 	IMatrix44,
 	IMouseDistanceEvent,
+	IMouseEventTime,
 	IMouseState,
 	IVector2,
 	IViewerOptions,
@@ -88,6 +89,7 @@ type IDecoratorCallback = ( decorator: Decorator ) => void;
 export class Viewer extends BaseClass
 {
 	#mouse: IMouseState = Viewer.makeMouseData();
+	#mouseMove: IMouseEventTime = Viewer.makeMouseEventTime();
 	#navBase: ( NavBase | null ) = null;
 	#eventHandlers: IEventHandlerStack = [];
 	#keyboardListeners: IKeyboardEventListenerMap = new Map();
@@ -176,6 +178,7 @@ export class Viewer extends BaseClass
 
 		// Help the garbage collection by setting these to initial or null values.
 		this.#mouse = Viewer.makeMouseData();
+		this.#mouseMove = Viewer.makeMouseEventTime();
 		this.#navBase = null;
 		this.#eventHandlers = [];
 		this.#keyboardListeners.clear();
@@ -212,6 +215,18 @@ export class Viewer extends BaseClass
 			previous: null,
 			pressed:  null,
 			released: null,
+		};
+	}
+
+	/**
+	 * Make the default mouse event time.
+	 * @returns {IMouseEventTime} The default mouse event time.
+	 */
+	protected static makeMouseEventTime() : IMouseEventTime
+	{
+		return {
+			time:     null,
+			duration: null,
 		};
 	}
 
@@ -627,6 +642,25 @@ export class Viewer extends BaseClass
 	}
 
 	/**
+	 * Get the time when the mouse got to its current position by moving,
+	 * pressing a button, or entering the canvas.
+	 * @returns {number | null} The event's time-stamp, in milliseconds, or null.
+	 */
+	public get mouseMoveTime() : ( number | null )
+	{
+		return this.#mouseMove.time;
+	}
+
+	/**
+	 * Get how long the last mouse move took.
+	 * @returns {number | null} The duration in milliseconds, or null.
+	 */
+	public get mouseMoveDuration() : ( number | null )
+	{
+		return this.#mouseMove.duration;
+	}
+
+	/**
 	 * Get the mouse coordinate when the button was pressed.
 	 * @returns {IVector2 | null} The mouse coordinate when the button was pressed.
 	 */
@@ -957,6 +991,9 @@ export class Viewer extends BaseClass
 		this.mousePrevious = this.mouseCurrent;
 		this.mouseCurrent = [ offsetX, offsetY ];
 
+		// The next mouse move starts here.
+		this.#mouseMove.time = input.timeStamp;
+
 		this.mouseReleased = null;
 		this.mousePressed = [ offsetX, offsetY ];
 
@@ -978,6 +1015,11 @@ export class Viewer extends BaseClass
 
 		this.mousePrevious = this.mouseCurrent;
 		this.mouseCurrent = [ offsetX, offsetY ];
+
+		// How long did it take to get here from the previous point?
+		const { time } = this.#mouseMove;
+		this.#mouseMove.duration = ( ( null === time ) ? null : ( input.timeStamp - time ) );
+		this.#mouseMove.time = input.timeStamp;
 
 		// If the distance is greater than the maximum allowed then do nothing.
 		// This will (hopefully) prevent erroneous "jumps".
@@ -1097,6 +1139,9 @@ export class Viewer extends BaseClass
 		this.keysDown.clear();
 		this.mouseCurrent = [ input.offsetX, input.offsetY ];
 		this.mousePrevious = null;
+
+		// The next mouse move starts here.
+		this.#mouseMove.time = input.timeStamp;
 
 		const handler = this.eventHandlerOrNavigator;
 		const event = this.makeEvent ( "mouse_in", input );
