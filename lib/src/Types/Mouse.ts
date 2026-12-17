@@ -37,3 +37,9 @@ export interface IMouseCoordinates
 export interface IMouseState extends IMouseButtons, IMouseCoordinates
 {
 }
+
+export interface IMouseEventTime
+{
+	time:     ( number | null ); // The timestamp of the event.
+	duration: ( number | null ); // The duration since the last event.
+}
