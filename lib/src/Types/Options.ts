@@ -37,6 +37,10 @@ export interface IViewerOptions
 		// The duration of the "throw" animation.
 		mouse_throw: number;
 
+		// If the mouse holds still for longer than this before the button is
+		// released then there is no "throw".
+		mouse_stopped: number;
+
 		// The duration of the animation when resetting the view.
 		view_reset: number;
 

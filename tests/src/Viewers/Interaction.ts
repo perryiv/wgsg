@@ -807,6 +807,31 @@ export function test ()
 				expect ( started ).to.deep.equal ( [] );
 			} );
 
+			it ( "Should not throw the model when the mouse held still before it was let go", function ()
+			{
+				const v = viewer = makeViewer();
+				const { nav } = v.animations;
+				const started: number[] = [];
+				nav.start = ( duration: number ) => { started.push ( duration ); };
+
+				// Drag, and let go this long after the last move.
+				const release = ( wait: number ) =>
+				{
+					v.mouseDown ( mouse ( "mousedown", { x: 100, y: 100, buttons: 1, time: 1000 } ) );
+					v.mouseMove ( mouse ( "mousemove", { x: 110, y: 100, buttons: 1, time: 1016 } ) );
+					v.mouseUp ( mouse ( "mouseup", { x: 110, y: 100, time: ( 1016 + wait ) } ) );
+				};
+
+				// It held still for too long.
+				const { mouse_stopped: stopped } = v.options.duration;
+				release ( stopped + 1 );
+				expect ( started ).to.deep.equal ( [] );
+
+				// It was still moving.
+				release ( stopped );
+				expect ( started ).to.deep.equal ( [ v.options.duration.mouse_throw ] );
+			} );
+
 			it ( "Should stop an animation when a button is pressed or the wheel turns", function ()
 			{
 				const v = viewer = makeViewer();
