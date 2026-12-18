@@ -88,7 +88,7 @@ type IDecoratorCallback = ( decorator: Decorator ) => void;
 
 export class Viewer extends BaseClass
 {
-	#mouse: IMouseState = Viewer.makeMouseData();
+	#mouseState: IMouseState = Viewer.makeMouseState();
 	#mouseMove: IMouseEventTime = Viewer.makeMouseEventTime();
 	#navBase: ( NavBase | null ) = null;
 	#eventHandlers: IEventHandlerStack = [];
@@ -177,7 +177,7 @@ export class Viewer extends BaseClass
 		this.removeMouseEventListeners();
 
 		// Help the garbage collection by setting these to initial or null values.
-		this.#mouse = Viewer.makeMouseData();
+		this.#mouseState = Viewer.makeMouseState();
 		this.#mouseMove = Viewer.makeMouseEventTime();
 		this.#navBase = null;
 		this.#eventHandlers = [];
@@ -204,10 +204,10 @@ export class Viewer extends BaseClass
 	}
 
 	/**
-	 * Make the default mouse data.
-	 * @returns {IMouseState} The default mouse data.
+	 * Make the default mouse state.
+	 * @returns {IMouseState} The default mouse state.
 	 */
-	protected static makeMouseData() : IMouseState
+	protected static makeMouseState() : IMouseState
 	{
 		return {
 			buttonsDown: new Set < number > (),
@@ -603,7 +603,7 @@ export class Viewer extends BaseClass
 	 */
 	public get mouseButtonsDown() : Set < number >
 	{
-		return this.#mouse.buttonsDown;
+		return this.#mouseState.buttonsDown;
 	}
 	/**
 	 * Get the current mouse position.
@@ -611,7 +611,7 @@ export class Viewer extends BaseClass
 	 */
 	public get mouseCurrent() : ( IVector2 | null )
 	{
-		return this.#mouse.current;
+		return this.#mouseState.current;
 	}
 
 	/**
@@ -620,7 +620,7 @@ export class Viewer extends BaseClass
 	 */
 	public set mouseCurrent ( pt: ( IVector2 | null ) )
 	{
-		this.#mouse.current = ( pt ? [ pt[0], pt[1] ] : null );
+		this.#mouseState.current = ( pt ? [ pt[0], pt[1] ] : null );
 	}
 
 	/**
@@ -629,7 +629,7 @@ export class Viewer extends BaseClass
 	 */
 	public get mousePrevious() : ( IVector2 | null )
 	{
-		return this.#mouse.previous;
+		return this.#mouseState.previous;
 	}
 
 	/**
@@ -638,7 +638,7 @@ export class Viewer extends BaseClass
 	 */
 	public set mousePrevious ( pt: ( IVector2 | null ) )
 	{
-		this.#mouse.previous = ( pt ? [ pt[0], pt[1] ] : null );
+		this.#mouseState.previous = ( pt ? [ pt[0], pt[1] ] : null );
 	}
 
 	/**
@@ -666,7 +666,7 @@ export class Viewer extends BaseClass
 	 */
 	public get mousePressed() : ( IVector2 | null )
 	{
-		return this.#mouse.pressed;
+		return this.#mouseState.pressed;
 	}
 
 	/**
@@ -675,7 +675,7 @@ export class Viewer extends BaseClass
 	 */
 	public set mousePressed ( pt: ( IVector2 | null ) )
 	{
-		this.#mouse.pressed = ( pt ? [ pt[0], pt[1] ] : null );
+		this.#mouseState.pressed = ( pt ? [ pt[0], pt[1] ] : null );
 	}
 
 	/**
@@ -684,7 +684,7 @@ export class Viewer extends BaseClass
 	 */
 	public get mouseReleased() : ( IVector2 | null )
 	{
-		return this.#mouse.released;
+		return this.#mouseState.released;
 	}
 
 	/**
@@ -693,7 +693,7 @@ export class Viewer extends BaseClass
 	 */
 	public set mouseReleased ( pt: ( IVector2 | null ) )
 	{
-		this.#mouse.released = ( pt ? [ pt[0], pt[1] ] : null );
+		this.#mouseState.released = ( pt ? [ pt[0], pt[1] ] : null );
 	}
 
 	/**
