@@ -142,7 +142,14 @@ export class Viewer extends BaseClass
 		// Listen for mouse distance events.
 		this.#clientListeners.add ( "mouse_distance", ( event: IEvent ) =>
 		{
-			const { distance } = ( event as IMouseDistanceEvent );
+			const { distance, event: input } = ( event as IMouseDistanceEvent );
+
+			// Did the mouse stop moving before the button was released?
+			const { time } = this.#mouseMove;
+			if ( ( null === time ) || ( ( input.timeStamp - time ) > this.options.duration.mouse_stopped ) )
+			{
+				return;
+			}
 
 			// Did the mouse move far enough to be considered a "throw"?
 			if ( ( distance >= this.options.distance.mouse_throw ) )
@@ -269,6 +276,7 @@ export class Viewer extends BaseClass
 				mouse_throw: 2
 			},
 			duration: {
+				mouse_stopped: 50,
 				mouse_throw: 1500,
 				rotate_axis_angle: 500,
 				view_reset: 1000
