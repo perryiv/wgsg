@@ -541,6 +541,8 @@ export class MouseTranslate extends Command
 		// Handle no translation.
 		if ( !step )
 		{
+			// Forget the earlier move so that a throw can't repeat it.
+			viewer.animations.nav.stop();
 			return;
 		}
 
@@ -608,6 +610,8 @@ export class MouseRotate extends Command
 		// Handle no rotation.
 		if ( !step )
 		{
+			// Forget the earlier move so that a throw can't repeat it.
+			viewer.animations.nav.stop();
 			return;
 		}
 
