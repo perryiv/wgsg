@@ -832,6 +832,27 @@ export function test ()
 				expect ( started ).to.deep.equal ( [ v.options.duration.mouse_throw ] );
 			} );
 
+			it ( "Should forget the earlier move when a mouse move doesn't navigate", function ()
+			{
+				// Rotate and move.
+				for ( const button of [ 0, 2 ] )
+				{
+					const v = makeViewer();
+					const { nav } = v.animations;
+					const buttons = ( ( 2 === button ) ? 2 : 1 );
+
+					// This move navigates, so a throw would repeat it.
+					v.mouseDown ( mouse ( "mousedown", { x: 100, y: 100, button, buttons } ) );
+					v.mouseMove ( mouse ( "mousemove", { x: 110, y: 100, buttons } ) );
+					expect ( nav.name, `button ${button}` ).to.not.be.null;
+
+					// This one doesn't, so there's nothing to throw.
+					v.mouseMove ( mouse ( "mousemove", { x: 110, y: 100, buttons } ) );
+					expect ( nav.name, `button ${button}` ).to.be.null;
+					v.destroy();
+				}
+			} );
+
 			it ( "Should stop an animation when a button is pressed or the wheel turns", function ()
 			{
 				const v = viewer = makeViewer();
